@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>মামা ভাগ্নে এন্টারপ্রাইজ | দোকান ম্যানেজমেন্ট</title>
+  
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="মামা ভাগ্নে" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -5497,5 +5505,36 @@
     // পেজ লোড হলেই সিঙ্ক শুরু
     initCloudSync(false);
   </script>
+  
+  <!-- PWA Service Worker & Install Button -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW Error:', err));
+      });
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const pill = document.getElementById('cloud-sync-pill');
+      if (pill && !document.getElementById('pwa-install-btn')) {
+        const btn = document.createElement('button');
+        btn.id = 'pwa-install-btn';
+        btn.className = 'w-full px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition';
+        btn.innerHTML = '📲 অ্যাপ হিসেবে ইনস্টল করুন';
+        btn.onclick = async () => {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          if (outcome === 'accepted') btn.remove();
+          deferredPrompt = null;
+        };
+        pill.parentNode.insertBefore(btn, pill);
+      }
+    });
+  </script>
+  
 </body>
 </html>
