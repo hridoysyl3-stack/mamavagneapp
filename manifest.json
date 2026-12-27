@@ -1,0 +1,18 @@
+{
+  "name": "মামা ভাগ্নে এন্টারপ্রাইজ",
+  "short_name": "মামা ভাগ্নে",
+  "description": "দোকান ম্যানেজমেন্ট ও ডিজিটাল ক্যাশ মেমো অ্যাপ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
