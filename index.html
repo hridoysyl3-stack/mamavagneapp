@@ -224,7 +224,7 @@
   <!-- Main Application Script (Global Scope for Inline Event Handlers) -->
   <script>
     /*************************************************************************
-     * 1. ডাটাবেস ও প্রাথমিক কনফিগারেশন (16 Products, Linked Packages, FIFO)
+     1. ডাটাবেস ও প্রাথমিক কনফিগারেশন (16 Products, Linked Packages, FIFO)
      *************************************************************************/
     const STORAGE_KEY = 'mve_shop_data_v5_fifo';
     const LEGACY_KEYS = ['mve_shop_data_v6_cloud', 'mve_shop_data_v4', 'mve_shop_data_v3', 'mve_shop_data_v2', 'mve_shop_data_v1'];
@@ -242,10 +242,10 @@
       { id: 'p6',  name: '12 কেজি টোটাল প্যাকেজ',             pnlCat: 'gas',   type: 'package',  linkedRefillId: 'p5', isOil: false, unit: 'টি', packageRate: 1490, sellPrice: 3050 },
       { id: 'p7',  name: '15 কেজি টোটাল রিফিল',              pnlCat: 'gas',   type: 'std',      isOil: false, unit: 'টি',   stock: 0, buyPrice: 1700, sellPrice: 1820, batches: [] },
       { id: 'p8',  name: '15 কেজি টোটাল প্যাকেজ',             pnlCat: 'gas',   type: 'package',  linkedRefillId: 'p7', isOil: false, unit: 'টি', packageRate: 1700, sellPrice: 3650 },
-      // Oil (3 items)
+      // Oil (3 items: Diesel drum, Petrol & Octane with separate Drum & Loose-Liter tracking)
       { id: 'p9',  name: 'ডিজেল',  pnlCat: 'oil', type: 'oil_drum', isOil: true, unit: 'ড্রাম', stock: 0, buyPrice: 21000, sellPrice: 22000, batches: [] },
-      { id: 'p10', name: 'পেট্রোল', pnlCat: 'oil', type: 'oil_dual', isOil: true, unit: 'লিটার', intactDrums: 0, looseLiters: 0, buyPrice: 24000, sellPrice: 127, drumSellPrice: 25000, batches: [], looseBatches: [], fuelInputHistory: [], activeDrum: null, closedDrums: [] },
-      { id: 'p11', name: 'অকটেন',  pnlCat: 'oil', type: 'oil_dual', isOil: true, unit: 'লিটার', intactDrums: 0, looseLiters: 0, buyPrice: 25000, sellPrice: 132, drumSellPrice: 26000, batches: [], looseBatches: [], fuelInputHistory: [], activeDrum: null, closedDrums: [] },
+      { id: 'p10', name: 'পেট্রোল', pnlCat: 'oil', type: 'oil_dual', isOil: true, unit: 'লিটার', intactDrums: 0, looseLiters: 0, buyPrice: 24000, looseBuyPrice: 120, sellPrice: 127, drumSellPrice: 25000, batches: [], looseBatches: [], fuelInputHistory: [] },
+      { id: 'p11', name: 'অকটেন',  pnlCat: 'oil', type: 'oil_dual', isOil: true, unit: 'লিটার', intactDrums: 0, looseLiters: 0, buyPrice: 25000, looseBuyPrice: 125, sellPrice: 132, drumSellPrice: 26000, batches: [], looseBatches: [], fuelInputHistory: [] },
       // Stove & Parts (5 Stove Categories with Weighted Average Cost + Pipe & Parts)
       { id: 'p12', name: 'পাইপ/রেগুলেটার',             pnlCat: 'stove', type: 'std', isOil: false, isAvgCost: false, unit: 'টি', stock: 0, buyPrice: 350,  sellPrice: 450, batches: [] },
       { id: 'p13', name: 'সিঙ্গেল বার্নার সিঙ্গেল চুলা', pnlCat: 'stove', type: 'std', isOil: false, isAvgCost: true,  unit: 'টি', stock: 0, buyPrice: 950,  sellPrice: 0,   batches: [] },
@@ -256,7 +256,7 @@
       { id: 'p16', name: 'চুলার পার্টস',                pnlCat: 'stove', type: 'std', isOil: false, isAvgCost: false, unit: 'টি', stock: 0, buyPrice: 150,  sellPrice: 250, batches: [] }
     ];
 
-    const GENERAL_EXPENSE_CATS = ['গাড়ি/অটো ভাড়া','বাসার বাজার','Less','মরিয়ম+পানির বিল', 'চা/নাস্তা', 'দান', 'পানি/বিদ্যুৎ বিল', 'পরিবহন/লেবার', 'অন্যান্য খরচ'];
+    const GENERAL_EXPENSE_CATS = ['গাড়ি/অটো ভাড়া','বাসার বাজার','Less','মরিয়ম+পানির বিল', 'চা/নাস্তা', 'দান', 'পানি/বিদ্যুৎ বিল', 'পরিবহন/লেবার', 'অন্যান্য খরচ'];
 
     const NAV_ITEMS = [
       { id: 'dashboard', label: 'ড্যাশবোর্ড',          icon: 'layout-dashboard' },
@@ -371,6 +371,38 @@
             sellPrice: found.sellPrice !== undefined ? Number(found.sellPrice) : def.sellPrice
           };
         }
+        if (def.type === 'oil_dual') {
+          const rawBuy = Number(found.buyPrice || 0);
+          const drumBuyPrice = rawBuy > 1000 ? rawBuy : def.buyPrice;
+          const hist = Array.isArray(found.fuelInputHistory) ? found.fuelInputHistory : [];
+          const latestHistCost = hist.length > 0 ? Number(hist[0].unitCost || 0) : 0;
+          const looseBuyPrice = (found.looseBuyPrice !== undefined && Number(found.looseBuyPrice) > 0 && Number(found.looseBuyPrice) <= 1000)
+            ? Number(found.looseBuyPrice)
+            : (latestHistCost > 0 && latestHistCost <= 1000)
+              ? latestHistCost
+              : (rawBuy > 0 && rawBuy <= 1000 ? rawBuy : def.looseBuyPrice);
+          const cleanLooseBatches = (Array.isArray(found.looseBatches) ? found.looseBatches : []).map(lb => ({
+            ...lb,
+            unitCost: Number(lb.unitCost) > 1000 ? Number((Number(lb.unitCost) / 200).toFixed(4)) : Number(lb.unitCost || looseBuyPrice)
+          }));
+          return {
+            ...def,
+            ...found,
+            name: toBnDigits(found.name || def.name),
+            type: def.type,
+            pnlCat: def.pnlCat,
+            isOil: def.isOil,
+            isAvgCost: false,
+            unit: def.unit,
+            intactDrums: Number(found.intactDrums || 0),
+            looseLiters: Number(found.looseLiters || 0),
+            buyPrice: drumBuyPrice,
+            looseBuyPrice,
+            batches: Array.isArray(found.batches) ? found.batches : [],
+            looseBatches: cleanLooseBatches,
+            fuelInputHistory: hist
+          };
+        }
         return {
           ...def,
           ...found,
@@ -380,11 +412,7 @@
           isOil: def.isOil,
           isAvgCost: Boolean(def.isAvgCost),
           unit: def.unit,
-          batches: Array.isArray(found.batches) ? found.batches : [],
-          looseBatches: def.type === 'oil_dual' ? (Array.isArray(found.looseBatches) ? found.looseBatches : []) : undefined,
-          fuelInputHistory: def.type === 'oil_dual' ? (Array.isArray(found.fuelInputHistory) ? found.fuelInputHistory : []) : undefined,
-          activeDrum: def.type === 'oil_dual' ? (found.activeDrum && typeof found.activeDrum === 'object' ? found.activeDrum : null) : undefined,
-          closedDrums: def.type === 'oil_dual' ? (Array.isArray(found.closedDrums) ? found.closedDrums : []) : undefined
+          batches: Array.isArray(found.batches) ? found.batches : []
         };
       });
     }
@@ -456,6 +484,9 @@
 
     function getFuelFallbackUnitCost(p) {
       if (!p) return 0;
+      if (p.looseBuyPrice !== undefined && Number(p.looseBuyPrice) > 0 && Number(p.looseBuyPrice) <= 1000) {
+        return Number(p.looseBuyPrice);
+      }
       const bp = Number(p.buyPrice || 0);
       return bp > 1000 ? Number((bp / 200).toFixed(2)) : bp;
     }
@@ -796,7 +827,7 @@
     }
 
     /*************************************************************************
-     * 2. FIFO ব্যাচ-ভিত্তিক ক্রয়মূল্য ইঞ্জিন (EXACT FIFO - NO AVERAGING)
+     2. FIFO ব্যাচ-ভিত্তিক ক্রয়মূল্য ইঞ্জিন (EXACT FIFO - NO AVERAGING)
      *************************************************************************/
     function getProductAvgBuyCost(p) {
       if (!p) return 0;
@@ -851,7 +882,7 @@
     }
 
     /*************************************************************************
-     * 3. হেল্পার, পাসওয়ার্ড গার্ড ও মডাল ফাংশন
+     3. হেল্পার, পাসওয়ার্ড গার্ড ও মডাল ফাংশন
      *************************************************************************/
     const uid = (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const fmtTaka = (n) => '৳' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -965,7 +996,7 @@
     }
 
     /*************************************************************************
-     * 4. কোর ক্যালকুলেশন ইঞ্জিন
+     4. কোর ক্যালকুলেশন ইঞ্জিন
      *************************************************************************/
     function getWholesaleDue(customerId) {
       const c = state.wholesaleCustomers.find(x => x.id === customerId);
@@ -1095,7 +1126,7 @@
     }
 
     /*************************************************************************
-     * 5. নেভিগেশন (Sidebar & Router)
+     5. নেভিগেশন (Sidebar & Router)
      *************************************************************************/
     function updateDateLabels() {
       const sbEl = document.getElementById('sidebar-working-date');
@@ -1170,12 +1201,10 @@
     }
 
     /*************************************************************************
-     * 6. ড্যাশবোর্ড
+     6. ড্যাশবোর্ড
      *************************************************************************/
     function renderDashboard(container) {
       const today = state.workingDate;
-      const rec = getDayReconciliationData(today);
-      const todaySalesTotal = rec.memoSalesTotal + rec.petrolTotal + rec.octaneTotal;
       const petrol = state.products.find(p => p.id === 'p10');
       const octane = state.products.find(p => p.id === 'p11');
       const diesel = state.products.find(p => p.id === 'p9');
@@ -1223,25 +1252,21 @@
           </button>
         </div>
 
-        <!-- Row 3: Petrol, Octane (Active Open Drum System) & Diesel Stock Cards -->
+        <!-- Row 3: Petrol & Octane (Direct Loose Liters In) & Diesel Stock Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           <div class="bg-[#fffbeb] border-2 border-[#fde68a] rounded-3xl px-5 py-4 flex flex-col justify-between gap-3 shadow-xs">
             <div>
               <div class="flex items-center justify-between gap-2">
-                <h4 class="font-extrabold text-lg text-[#78350f]">পেট্রোল স্টক</h4>
-                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${petrol.activeDrum ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${petrol.activeDrum ? `🔓 চালু ড্রাম: ${fmtNum(petrol.activeDrum.pouredLiters)} লি.` : '🔒 চালু ড্রাম নেই'}</span>
+                <h4 class="font-extrabold text-lg text-[#78350f]">পেট্রোল (খুচরা)</h4>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">কেনা: ${fmtTaka(getFuelFallbackUnitCost(petrol))}/লি.</span>
               </div>
-              <p class="text-sm sm:text-base font-bold text-[#92400e] mt-1.5">
-                ইনট্যাক্ট: <span class="text-lg font-extrabold text-[#78350f]">${fmtNum(petrol.intactDrums)} ড্রাম</span>
-                <span class="mx-1 text-amber-400">|</span>
-                খুচরা: <span class="text-lg font-extrabold text-[#78350f]">${fmtNum(petrol.looseLiters)} লি.</span>
+              <p class="text-2xl font-extrabold text-[#78350f] mt-1.5">
+                ${fmtNum(petrol.looseLiters)} <span class="text-sm font-bold text-[#92400e]">লিটার মজুদ</span>
               </p>
+              <p class="text-[11px] font-semibold text-amber-800/80 mt-0.5">খুচরা বিক্রয় দর: ${fmtTaka(petrol.sellPrice)}/লি.</p>
             </div>
             <div class="flex items-center gap-2 pt-1">
-              ${petrol.activeDrum
-                ? `<button onclick="openPourFromActiveDrumModal('p10')" class="flex-1 px-3 py-2 rounded-xl bg-[#f59e0b] hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition">+ লিটার বের করুন</button>`
-                : `<button onclick="openStartFuelDrumModal('p10')" class="flex-1 px-3 py-2 rounded-xl bg-[#f59e0b] hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition">নতুন ড্রাম খুলুন</button>`
-              }
+              <button onclick="openFuelManualAddModal('p10')" class="flex-1 px-3 py-2 rounded-xl bg-[#f59e0b] hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition">+ খুচরা ইন (লিটার)</button>
               <button onclick="openFuelInputHistoryModal('p10')" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">হিস্ট্রি</button>
             </div>
           </div>
@@ -1249,20 +1274,16 @@
           <div class="bg-[#eef2ff] border-2 border-[#c7d2fe] rounded-3xl px-5 py-4 flex flex-col justify-between gap-3 shadow-xs">
             <div>
               <div class="flex items-center justify-between gap-2">
-                <h4 class="font-extrabold text-lg text-[#312e81]">অকটেন স্টক</h4>
-                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${octane.activeDrum ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">${octane.activeDrum ? `🔓 চালু ড্রাম: ${fmtNum(octane.activeDrum.pouredLiters)} লি.` : '🔒 চালু ড্রাম নেই'}</span>
+                <h4 class="font-extrabold text-lg text-[#312e81]">অকটেন (খুচরা)</h4>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900">কেনা: ${fmtTaka(getFuelFallbackUnitCost(octane))}/লি.</span>
               </div>
-              <p class="text-sm sm:text-base font-bold text-[#3730a3] mt-1.5">
-                ইনট্যাক্ট: <span class="text-lg font-extrabold text-[#312e81]">${fmtNum(octane.intactDrums)} ড্রাম</span>
-                <span class="mx-1 text-indigo-300">|</span>
-                খুচরা: <span class="text-lg font-extrabold text-[#312e81]">${fmtNum(octane.looseLiters)} লি.</span>
+              <p class="text-2xl font-extrabold text-[#312e81] mt-1.5">
+                ${fmtNum(octane.looseLiters)} <span class="text-sm font-bold text-[#3730a3]">লিটার মজুদ</span>
               </p>
+              <p class="text-[11px] font-semibold text-indigo-800/80 mt-0.5">খুচরা বিক্রয় দর: ${fmtTaka(octane.sellPrice)}/লি.</p>
             </div>
             <div class="flex items-center gap-2 pt-1">
-              ${octane.activeDrum
-                ? `<button onclick="openPourFromActiveDrumModal('p11')" class="flex-1 px-3 py-2 rounded-xl bg-[#4f46e5] hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">+ লিটার বের করুন</button>`
-                : `<button onclick="openStartFuelDrumModal('p11')" class="flex-1 px-3 py-2 rounded-xl bg-[#4f46e5] hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">নতুন ড্রাম খুলুন</button>`
-              }
+              <button onclick="openFuelManualAddModal('p11')" class="flex-1 px-3 py-2 rounded-xl bg-[#4f46e5] hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">+ খুচরা ইন (লিটার)</button>
               <button onclick="openFuelInputHistoryModal('p11')" class="px-3 py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-900 text-xs font-bold transition">হিস্ট্রি</button>
             </div>
           </div>
@@ -1361,7 +1382,7 @@
     }
 
     /*************************************************************************
-     * 7. বিক্রয় ও ক্যাশ মেমো (Linked Package FIFO + Oil Hiding + Edit/Delete Password)
+     7. বিক্রয় ও ক্যাশ মেমো (Linked Package FIFO + Oil Hiding + Edit/Delete Password)
      *************************************************************************/
     function renderSales(container) {
       const todayTotal = saleCart.reduce((a, b) => a + b.total, 0);
@@ -2086,7 +2107,7 @@
     }
 
     /*************************************************************************
-     * 8. খরচ ম্যানেজমেন্ট (পাসওয়ার্ড সুরক্ষিত ডিলিট)
+     8. খরচ ম্যানেজমেন্ট (পাসওয়ার্ড সুরক্ষিত ডিলিট)
      *************************************************************************/
     function renderExpenses(container) {
       const today = state.workingDate, month = today.slice(0, 7);
@@ -2181,7 +2202,7 @@
     }
 
     /*************************************************************************
-     * 9. পাইকারি কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
+     9. পাইকারি কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
      *************************************************************************/
     function buildWholesaleCardsHtml() {
       const q = wholesaleSearch.trim().toLowerCase();
@@ -2473,7 +2494,7 @@
     }
 
     /*************************************************************************
-     * 10. খুচরা কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
+     10. খুচরা কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
      *************************************************************************/
     function buildRetailCardsHtml() {
       const q = retailSearch.trim().toLowerCase();
@@ -2838,7 +2859,7 @@
     }
 
     /*************************************************************************
-     * 11. মাল ক্রয় ও স্টক (Last 30 Days with Customer + Edit Purchase Qty & Price)
+     11. মাল ক্রয় ও স্টক (পূর্ণ ড্রাম ও অন্যান্য পণ্য - খুচরা তেল আলাদা)
      *************************************************************************/
     function renderInventory(container) {
       const catBadge = (c) => c === 'gas' ? 'bg-emerald-100 text-emerald-700' : c === 'oil' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700';
@@ -2853,7 +2874,7 @@
         </div>
 
         ${inventorySubTab === 'stock' ? `
-          <p class="text-xs text-slate-500 mb-4">💡 যেকোনো পণ্যের বক্সে ক্লিক করলে <b>বর্তমান স্টক</b>, <b>ডিফল্ট বিক্রয়মূল্য</b>, <b>গত 30 দিনের বিক্রয় হিসাব (কাস্টমারসহ)</b> এবং <b>FIFO ব্যাচ এডিট</b> দেখাবে। পেট্রোল ও অকটেন ড্রাম হিসেবে ক্রয় করে ড্যাশবোর্ড থেকে চালু ড্রাম হিসেবে ভাঙতে পারবেন।</p>
+          <p class="text-xs text-slate-500 mb-4">💡 যেকোনো পণ্যের বক্সে ক্লিক করলে <b>বর্তমান স্টক</b>, <b>ডিফল্ট বিক্রয়মূল্য</b>, <b>গত 30 দিনের বিক্রয় হিসাব</b> এবং <b>FIFO ব্যাচ এডিট</b> দেখাবে। পেট্রোল ও অকটেনের <b>পূর্ণ ড্রাম</b> এখান থেকে ক্রয় ও হিসাব রাখবেন, আর <b>খুচরা লিটার ইন</b> করবেন ড্যাশবোর্ড থেকে।</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             ${stockProducts.map(p => `
               <div onclick="openProductDetailModal('${p.id}')" class="bg-white rounded-2xl border border-slate-200 hover:border-emerald-500 hover:shadow-md p-4 cursor-pointer transition flex flex-col justify-between">
@@ -2862,12 +2883,12 @@
                     <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold ${catBadge(p.pnlCat)}">${catLabel(p.pnlCat)}</span>
                     <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
                   </div>
-                  <h4 class="font-bold text-sm sm:text-base text-slate-800 leading-snug mb-3">${p.name}</h4>
+                  <h4 class="font-bold text-sm sm:text-base text-slate-800 leading-snug mb-3">${p.type === 'oil_dual' ? `${p.name} (পূর্ণ ড্রাম)` : p.name}</h4>
                 </div>
                 <div class="pt-3 border-t border-slate-100">
                   ${p.type === 'package'
                     ? `<span class="inline-block px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold">রিফিল স্টক থেকে বিক্রি</span>`
-                    : `<div class="text-base font-extrabold text-emerald-700">${p.type === 'oil_dual' ? `${fmtNum(p.intactDrums)} ড্রাম | ${fmtNum(p.looseLiters)} লি.` : `${fmtNum(p.stock)} ${p.unit}`}</div>`
+                    : `<div class="text-base font-extrabold text-emerald-700">${p.type === 'oil_dual' ? `${fmtNum(p.intactDrums)} ড্রাম` : `${fmtNum(p.stock)} ${p.unit}`}</div>`
                   }
                 </div>
               </div>
@@ -2877,7 +2898,7 @@
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div class="lg:col-span-5 bg-white rounded-2xl border p-5 h-fit">
               <h3 class="font-bold text-base mb-1">নতুন মাল স্টক ইন (নতুন FIFO ব্যাচ)</h3>
-              <p class="text-[11px] text-slate-500 mb-4">কোম্পানির পাওনা ও পেমেন্টের হিসাব আলাদাভাবে <b>ব্যাংক ও কোম্পানি → কোম্পানি লেজার</b> থেকে পরিচালনা করুন।</p>
+              <p class="text-[11px] text-slate-500 mb-4">পেট্রোল ও অকটেন এখানে শুধু <b>পূর্ণ ড্রাম</b> হিসেবে ইন হবে (খুচরা লিটার ড্যাশবোর্ড থেকে ইন করুন)।</p>
               <form onsubmit="submitPurchase(event)" class="space-y-3">
                 <div>
                   <label class="text-xs text-slate-600">তারিখ</label>
@@ -2885,11 +2906,11 @@
                 </div>
                 <div>
                   <label class="text-xs text-slate-600">পণ্য নির্বাচন করুন</label>
-                  <select id="purch-prod" name="productId" onchange="onPurchProdChange()" class="w-full px-3 py-2 rounded-xl border text-sm bg-white mt-1">${purchasableProducts.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
+                  <select id="purch-prod" name="productId" onchange="onPurchProdChange()" class="w-full px-3 py-2 rounded-xl border text-sm bg-white mt-1">${purchasableProducts.map(p => `<option value="${p.id}">${p.type === 'oil_dual' ? p.name + ' (পূর্ণ ড্রাম)' : p.name}</option>`).join('')}</select>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                   <div><label id="purch-qty-lbl" class="text-xs text-slate-600">পরিমাণ</label><input id="purch-qty" type="number" step="0.01" min="0.1" name="qty" oninput="calcPurch()" required class="w-full px-3 py-2 rounded-xl border text-sm mt-1" /></div>
-                  <div><label class="text-xs text-slate-600">ক্রয় দর (৳)</label><input id="purch-price" type="number" step="0.01" min="0" name="unitPrice" oninput="calcPurch()" required class="w-full px-3 py-2 rounded-xl border text-sm mt-1" /></div>
+                  <div><label id="purch-price-lbl" class="text-xs text-slate-600">ক্রয় দর (৳)</label><input id="purch-price" type="number" step="0.01" min="0" name="unitPrice" oninput="calcPurch()" required class="w-full px-3 py-2 rounded-xl border text-sm mt-1" /></div>
                 </div>
                 <div class="bg-slate-50 p-3 rounded-xl flex items-center justify-between text-xs border border-slate-200">
                   <span class="text-slate-600 font-semibold">মোট ক্রয় মূল্য (৳)</span>
@@ -2907,7 +2928,7 @@
                     ${state.purchases.length === 0 ? `<tr><td colspan="5" class="text-center py-8 text-slate-400">কোনো স্টক ইন নেই</td></tr>` :
                       state.purchases.slice(0, 30).map(p => {
                         const prod = state.products.find(x => x.id === p.productId);
-                        return `<tr><td class="px-3 py-2 text-slate-500 whitespace-nowrap">${p.date}</td><td class="px-3 py-2 font-bold text-slate-800">${prod?prod.name:''}</td><td class="px-3 py-2 text-center whitespace-nowrap">${fmtNum(p.qty)} × ${fmtTaka(p.unitPrice)}</td><td class="px-3 py-2 text-right font-bold whitespace-nowrap">${fmtTaka(p.total)}</td><td class="px-3 py-2 text-center whitespace-nowrap"><button onclick="openEditPurchasePriceModal('${p.id}','')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">এডিট</button></td></tr>`;
+                        return `<tr><td class="px-3 py-2 text-slate-500 whitespace-nowrap">${p.date}</td><td class="px-3 py-2 font-bold text-slate-800">${prod ? (prod.type === 'oil_dual' ? prod.name + ' (ড্রাম)' : prod.name) : ''}</td><td class="px-3 py-2 text-center whitespace-nowrap">${fmtNum(p.qty)} × ${fmtTaka(p.unitPrice)}</td><td class="px-3 py-2 text-right font-bold whitespace-nowrap">${fmtTaka(p.total)}</td><td class="px-3 py-2 text-center whitespace-nowrap"><button onclick="openEditPurchasePriceModal('${p.id}','')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">এডিট</button></td></tr>`;
                       }).join('')}
                   </tbody>
                 </table>
@@ -2925,15 +2946,15 @@
       const stockBadgeText = p.type === 'package'
         ? `যুক্ত রিফিল স্টক: ${fmtNum(linkedRefill ? linkedRefill.stock : 0)} টি`
         : p.type === 'oil_dual'
-          ? `বর্তমান স্টক: ${fmtNum(p.intactDrums)} ড্রাম | ${fmtNum(p.looseLiters)} লি.`
+          ? `বর্তমান ড্রাম স্টক: ${fmtNum(p.intactDrums)} ড্রাম`
           : `বর্তমান স্টক: ${fmtNum(p.stock)} ${p.unit}`;
 
-      // গত 30 দিনের বিক্রয় হিসাব (কার কাছে বিক্রি হয়েছে তা সহ)
+      // গত 30 দিনের বিক্রয় হিসাব (পেট্রোল/অকটেনের ক্ষেত্রে এখানে শুধু পূর্ণ ড্রাম বিক্রি দেখানো হবে)
       const startDate = addDays(state.workingDate, -29);
       const saleRows = [];
       state.sales.forEach((s, idx) => {
         if (s.date >= startDate && s.date <= state.workingDate) {
-          s.items.filter(i => i.productId === pid).forEach(i => {
+          s.items.filter(i => i.productId === pid && (p.type !== 'oil_dual' || i.mode === 'drum')).forEach(i => {
             saleRows.push({
               date: s.date,
               seqTime: Number(s.createdAt) || (state.sales.length - idx),
@@ -2941,40 +2962,19 @@
               customerName: s.customerName || 'খুচরা কাস্টমার',
               customerType: s.customerType,
               qty: Number(i.qty || 0),
-              unit: i.unit || p.unit,
+              unit: i.unit || (p.type === 'oil_dual' ? 'ড্রাম' : p.unit),
               price: Number(i.price || 0),
               amount: Number(i.total || 0)
             });
           });
         }
       });
-      if (pid === 'p10' || pid === 'p11') {
-        Object.keys(state.dailyCash).forEach(d => {
-          if (d >= startDate && d <= state.workingDate) {
-            const dc = state.dailyCash[d];
-            const l = pid === 'p10' ? Number(dc.petrolLiters || 0) : Number(dc.octaneLiters || 0);
-            const r = pid === 'p10' ? Number(dc.petrolRate || p.sellPrice) : Number(dc.octaneRate || p.sellPrice);
-            if (l > 0) {
-              saleRows.push({
-                date: d,
-                seqTime: 0,
-                saleId: null,
-                customerName: 'খুচরা তেল বিক্রি (দৈনিক ক্যাশ)',
-                customerType: 'retail',
-                qty: l,
-                unit: 'লিটার',
-                price: r,
-                amount: Number((l * r).toFixed(2))
-              });
-            }
-          }
-        });
-      }
       saleRows.sort((a, b) => b.date.localeCompare(a.date) || b.seqTime - a.seqTime);
       const total30Qty = saleRows.reduce((a, r) => a + r.qty, 0);
       const total30Amt = saleRows.reduce((a, r) => a + r.amount, 0);
+      const displayUnit = p.type === 'oil_dual' ? 'ড্রাম' : p.unit;
 
-      openModal(`পণ্য বিবরণ: ${p.name}`, `
+      openModal(`পণ্য বিবরণ: ${p.type === 'oil_dual' ? `${p.name} (পূর্ণ ড্রাম)` : p.name}`, `
         <div class="space-y-5">
           <div class="flex justify-end">
             <span class="px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-extrabold">${stockBadgeText}</span>
@@ -2984,16 +2984,20 @@
             <h4 class="font-bold text-sm text-slate-800">${p.type === 'package' ? 'প্যাকেজের রেট ও ডিফল্ট বিক্রয়মূল্য' : 'ডিফল্ট বিক্রয়মূল্য সেটআপ'}</h4>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               ${p.type === 'package' ? `<div><label class="text-xs text-slate-600">প্যাকেজের বর্তমান কেনা দর / অতিরিক্ত রেট (৳)</label><input name="packageRate" type="number" step="0.01" value="${p.packageRate||0}" required class="w-full px-3 py-1.5 rounded-lg border bg-white text-sm font-bold mt-1" /></div>` : ''}
-              <div><label class="text-xs text-slate-600">ডিফল্ট বিক্রয়মূল্য (৳ ${p.type==='oil_dual'?'/লিটার':''})</label><input name="sellPrice" type="number" step="0.01" value="${p.sellPrice}" required class="w-full px-3 py-1.5 rounded-lg border bg-white text-sm font-bold mt-1" /></div>
-              ${p.type === 'oil_dual' ? `<div><label class="text-xs text-slate-600">পূর্ণ ড্রাম বিক্রয় (৳)</label><input name="drumSellPrice" type="number" step="0.01" value="${p.drumSellPrice||25000}" class="w-full px-3 py-1.5 rounded-lg border bg-white text-sm font-bold mt-1" /></div>` : ''}
+              ${p.type === 'oil_dual' ? `
+                <div><label class="text-xs text-slate-600">পূর্ণ ড্রাম বিক্রয় (৳)</label><input name="drumSellPrice" type="number" step="0.01" value="${p.drumSellPrice||25000}" required class="w-full px-3 py-1.5 rounded-lg border bg-white text-sm font-bold mt-1" /></div>
+                <div><label class="text-xs text-slate-600">খুচরা বিক্রয়মূল্য (৳/লিটার)</label><input name="sellPrice" type="number" step="0.01" value="${p.sellPrice}" required class="w-full px-3 py-1.5 rounded-lg border bg-white text-sm font-bold mt-1" /></div>
+              ` : `
+                <div><label class="text-xs text-slate-600">ডিফল্ট বিক্রয়মূল্য (৳)</label><input name="sellPrice" type="number" step="0.01" value="${p.sellPrice}" required class="w-full px-3 py-1.5 rounded-lg border bg-white text-sm font-bold mt-1" /></div>
+              `}
             </div>
             <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">মূল্য আপডেট করুন</button>
           </form>
 
           <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h4 class="font-bold text-sm text-slate-800">গত 30 দিনের বিক্রয় হিসাব</h4>
-              <span class="text-xs font-bold text-emerald-700">মোট: ${fmtNum(total30Qty)} ${p.unit} (${fmtTaka(total30Amt)})</span>
+              <h4 class="font-bold text-sm text-slate-800">গত 30 দিনের বিক্রয় হিসাব${p.type === 'oil_dual' ? ' (পূর্ণ ড্রাম)' : ''}</h4>
+              <span class="text-xs font-bold text-emerald-700">মোট: ${fmtNum(total30Qty)} ${displayUnit} (${fmtTaka(total30Amt)})</span>
             </div>
             <div class="border rounded-xl overflow-hidden max-h-64 overflow-y-auto">
               <table class="w-full text-xs text-left">
@@ -3025,12 +3029,12 @@
 
           ${p.type !== 'package' ? `
             <div>
-              <h4 class="font-bold text-xs text-slate-600 mb-2">সক্রিয় FIFO ক্রয় ব্যাচসমূহ (${p.batches.length} টি) — ভুল ক্রয়মূল্য বা পরিমাণ হলে এডিট করুন</h4>
+              <h4 class="font-bold text-xs text-slate-600 mb-2">সক্রিয় FIFO ক্রয় ব্যাচসমূহ (${p.batches.length} টি)${p.type === 'oil_dual' ? ' — ড্রাম প্রতি কেনা দর' : ''} — ভুল হলে এডিট করুন</h4>
               <div class="space-y-1.5">
                 ${p.batches.length === 0 ? `<span class="text-xs text-slate-400">কোনো ব্যাচ মজুদ নেই</span>` :
                   p.batches.map(b => `
                     <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs">
-                      <span class="font-semibold text-indigo-900">${b.date}: বাকি <b>${fmtNum(b.qty)}</b> @ <b>${fmtTaka(b.unitCost)}</b></span>
+                      <span class="font-semibold text-indigo-900">${b.date}: বাকি <b>${fmtNum(b.qty)} ${displayUnit}</b> @ <b>${fmtTaka(b.unitCost)}</b></span>
                       <button type="button" onclick="openEditPurchasePriceModal('${b.purchaseId||''}','${b.id}','${p.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">এডিট</button>
                     </div>
                   `).join('')}
@@ -3140,8 +3144,7 @@
         purch.due = Math.max(0, Number((purch.total - (purch.paid || 0)).toFixed(2)));
       }
 
-      // 2. Update stock, matching FIFO batch & derived looseBatches
-      const matchedLooseIds = new Set();
+      // 2. Update stock & matching FIFO batch
       if (prod) {
         prod.buyPrice = newPrice;
         if (prod.type === 'oil_dual') {
@@ -3168,15 +3171,6 @@
           });
           prod.batches.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
         }
-
-        if (prod.type === 'oil_dual' && Array.isArray(prod.looseBatches)) {
-          prod.looseBatches.forEach(lb => {
-            if (batchId && lb.sourceBatchId === batchId) {
-              lb.unitCost = Number((newPrice / 200).toFixed(4));
-              matchedLooseIds.add(lb.id);
-            }
-          });
-        }
       }
 
       // 3. Retroactively recalculate ALL sales that consumed this batch
@@ -3188,9 +3182,6 @@
           item.consumedBatches.forEach(cb => {
             if ((batchId && cb.id === batchId) || (purchaseId && cb.purchaseId === purchaseId)) {
               cb.unitCost = newPrice;
-              itemChanged = true;
-            } else if ((batchId && cb.sourceBatchId === batchId) || matchedLooseIds.has(cb.id)) {
-              cb.unitCost = Number((newPrice / 200).toFixed(4));
               itemChanged = true;
             }
           });
@@ -3208,27 +3199,6 @@
         }
       });
 
-      // 4. Retroactively recalculate retail petrol/octane costs in dailyCash
-      Object.keys(state.dailyCash).forEach(d => {
-        const dc = state.dailyCash[d];
-        ['petrol', 'octane'].forEach(kind => {
-          const arrKey = kind + 'ConsumedLooseBatches';
-          const costKey = kind + 'CostTotal';
-          if (Array.isArray(dc[arrKey]) && dc[arrKey].length > 0) {
-            let changed = false;
-            dc[arrKey].forEach(cb => {
-              if ((batchId && cb.sourceBatchId === batchId) || matchedLooseIds.has(cb.id)) {
-                cb.unitCost = Number((newPrice / 200).toFixed(4));
-                changed = true;
-              }
-            });
-            if (changed) {
-              dc[costKey] = Number(dc[arrKey].reduce((sum, cb) => sum + (Number(cb.qty) * Number(cb.unitCost)), 0).toFixed(2));
-            }
-          }
-        });
-      });
-
       logEditHistory('মাল ক্রয় ও স্টক', 'ক্রয় পরিমাণ ও দর এডিট', `${prod ? prod.name : 'পণ্য'} | পরিমাণ: ${fmtNum(oldQty)} → ${fmtNum(newQty)}, দর: ${fmtTaka(oldPrice)} → ${fmtTaka(newPrice)}`);
       saveState();
       closeModal();
@@ -3236,239 +3206,10 @@
       renderCurrentTab();
     }
 
-    function openStartFuelDrumModal(pid) {
-      const p = state.products.find(x => x.id === pid); if (!p) return;
-      if (p.activeDrum) { openPourFromActiveDrumModal(pid); return; }
-      const hasIntact = Number(p.intactDrums || 0) >= 1;
-      const nextBatchCost = (p.batches && p.batches.length > 0) ? Number(p.batches[0].unitCost || p.buyPrice) : (Number(p.buyPrice) > 1000 ? Number(p.buyPrice) : Number(p.buyPrice || 120) * 200);
-      openModal(`${p.name} — নতুন চালু ড্রাম খুলুন`, `
-        <form onsubmit="submitStartFuelDrum(event,'${pid}')" class="space-y-3">
-          <div class="p-3 rounded-xl bg-slate-50 border text-xs space-y-1">
-            <div class="flex justify-between"><span>বর্তমান ইনট্যাক্ট ড্রাম:</span><b class="text-sm text-slate-900">${fmtNum(p.intactDrums)} ড্রাম</b></div>
-            <div class="flex justify-between"><span>বর্তমান খুচরা মজুদ:</span><b class="text-sm text-emerald-700">${fmtNum(p.looseLiters)} লিটার</b></div>
-          </div>
-          ${hasIntact ? `
-            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-              ✅ ইনট্যাক্ট স্টক থেকে <b>1টি ড্রাম</b> (FIFO ক্রয়মূল্য: <b>${fmtTaka(nextBatchCost)}</b>) খুচরা বিক্রির জন্য খোলা হবে। এরপর 2–3 বারে যত লিটার বের করবেন তা ইনপুট দেবেন এবং ড্রাম খালি হলে <b>"ড্রাম শেষ"</b> টিক দিলেই আসল লিটার প্রতি দাম ও লাভ-ক্ষতি অটোমেটিক সমন্বয় হয়ে যাবে।
-            </div>
-          ` : `
-            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-              ⚠️ ইনট্যাক্ট ড্রাম স্টকে 0 আছে। চাইলে এখনই নিচে এই ড্রামের কেনা দাম দিয়ে সরাসরি চালু ড্রাম শুরু করতে পারেন (অথবা আগে <b>মাল ক্রয় ও স্টক</b> থেকে ড্রাম ক্রয় করুন)।
-            </div>
-            <div>
-              <label class="text-xs font-semibold text-slate-600">এই পূর্ণ ড্রামের কেনা দাম (৳) *</label>
-              <input type="number" step="0.01" min="1" name="manualDrumCost" value="${nextBatchCost}" required class="w-full px-3 py-2 rounded-xl border text-sm font-bold text-indigo-700 mt-1" />
-            </div>
-          `}
-          <div>
-            <label class="text-xs font-semibold text-slate-600">ড্রাম খোলার তারিখ</label>
-            <input type="date" name="openedDate" value="${state.workingDate}" required class="w-full px-3 py-2 rounded-xl border text-sm mt-1" />
-          </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">🔓 1টি ড্রাম খুলুন ও চালু করুন</button>
-        </form>
-      `, 'max-w-md');
-    }
-
-    function submitStartFuelDrum(e, pid) {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const p = state.products.find(x => x.id === pid); if (!p) return;
-      const openedDate = fd.get('openedDate') || state.workingDate;
-      let buyCost = 0, sourceBatchId = '';
-
-      if (Number(p.intactDrums || 0) >= 1) {
-        const fallbackDrumCost = Number(p.buyPrice) > 1000 ? Number(p.buyPrice) : Number(p.buyPrice || 120) * 200;
-        const fifo = consumeFIFO(p.batches, 1, fallbackDrumCost);
-        buyCost = Number(fifo.costTotal.toFixed(2));
-        sourceBatchId = fifo.consumed.length > 0 ? fifo.consumed[0].id : '';
-        p.intactDrums = Number(Math.max(0, (Number(p.intactDrums) || 0) - 1).toFixed(2));
-      } else {
-        buyCost = parseFloat(fd.get('manualDrumCost')) || 0;
-        if (buyCost <= 0) { showToast('সঠিক ড্রামের কেনা দাম দিন!', 'warning'); return; }
-      }
-
-      p.activeDrum = {
-        id: uid('ad'),
-        sourceBatchId,
-        openedDate,
-        buyCost,
-        pouredLiters: 0,
-        pours: []
-      };
-      saveState();
-      closeModal();
-      showToast(`${p.name} চালু ড্রাম খোলা হয়েছে! এখন যত লিটার বের করবেন ইনপুট দিন।`);
-      renderCurrentTab();
-    }
-
-    function openPourFromActiveDrumModal(pid) {
-      const p = state.products.find(x => x.id === pid); if (!p) return;
-      if (!p.activeDrum) { openStartFuelDrumModal(pid); return; }
-      const ad = p.activeDrum;
-      openModal(`${p.name} — চালু ড্রাম থেকে লিটার বের করুন`, `
-        <form onsubmit="submitPourFromActiveDrum(event,'${pid}')" class="space-y-3">
-          <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs space-y-1 text-indigo-950">
-            <div class="flex justify-between"><span>ড্রাম খোলার তারিখ:</span><b>${ad.openedDate}</b></div>
-            <div class="flex justify-between"><span>এই ড্রাম থেকে আগে বের হয়েছে:</span><b class="text-sm text-indigo-700">${fmtNum(ad.pouredLiters)} লিটার</b></div>
-            <div class="flex justify-between"><span>বর্তমান খুচরা মজুদ:</span><b class="text-emerald-700">${fmtNum(p.looseLiters)} লিটার</b></div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="text-xs font-semibold text-slate-600">তারিখ</label>
-              <input type="date" name="date" value="${state.workingDate}" required class="w-full px-3 py-2 rounded-xl border text-sm mt-1" />
-            </div>
-            <div>
-              <label class="text-xs font-semibold text-slate-600">এখন কত লিটার বের করলেন? *</label>
-              <input type="number" step="0.01" min="0.1" name="liters" placeholder="যেমন: 70 বা 62" required class="w-full px-3 py-2 rounded-xl border text-sm font-bold text-emerald-700 mt-1" />
-            </div>
-          </div>
-          <div>
-            <label class="text-xs font-semibold text-slate-600">নোট (ঐচ্ছিক)</label>
-            <input type="text" name="note" placeholder="যেমন: 1ম বার / 2য় বার / শেষ অংশ" class="w-full px-3 py-2 rounded-xl border text-sm mt-1" />
-          </div>
-          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
-            <input type="checkbox" name="closeDrum" value="1" class="mt-0.5 w-4 h-4 accent-amber-600 rounded" />
-            <span class="text-xs text-amber-950 leading-snug">
-              <b>এই ড্রামটি শেষ (সম্পূর্ণ খালি হয়ে গেছে)</b><br>
-              <span class="text-[11px] text-amber-800">টিক দিলে এই ড্রামের মোট আসল লিটার (যেমন 198 বা 202 লি.) অনুযায়ী প্রতি লিটার কেনা দাম ও লাভ-ক্ষতি অটোমেটিক সমন্বয় হয়ে ড্রামটি ক্লোজ হবে।</span>
-            </span>
-          </label>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">খুচরা মজুদে যোগ করুন</button>
-        </form>
-      `, 'max-w-md');
-    }
-
-    function submitPourFromActiveDrum(e, pid) {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const p = state.products.find(x => x.id === pid);
-      if (!p || !p.activeDrum) return;
-      const ad = p.activeDrum;
-      const date = fd.get('date') || state.workingDate;
-      const liters = parseFloat(fd.get('liters')) || 0;
-      const note = (fd.get('note') || '').trim();
-      const closeDrum = fd.get('closeDrum') === '1';
-
-      if (liters <= 0) { showToast('সঠিক লিটার পরিমাণ দিন!', 'warning'); return; }
-      if (!Array.isArray(p.looseBatches)) p.looseBatches = [];
-      if (!Array.isArray(p.fuelInputHistory)) p.fuelInputHistory = [];
-      if (!Array.isArray(p.closedDrums)) p.closedDrums = [];
-
-      const estUnitCost = Number((ad.buyCost / 200).toFixed(4));
-      const lbId = uid('lb');
-      const fhId = uid('fh');
-
-      p.looseBatches.push({ id: lbId, activeDrumId: ad.id, sourceBatchId: ad.sourceBatchId || '', date, qty: liters, unitCost: estUnitCost });
-      p.looseLiters = Number(((Number(p.looseLiters) || 0) + liters).toFixed(2));
-      ad.pouredLiters = Number(((Number(ad.pouredLiters) || 0) + liters).toFixed(2));
-      ad.pours.push({ id: fhId, looseBatchId: lbId, date, liters: Number(liters.toFixed(2)), note });
-
-      p.fuelInputHistory.unshift({
-        id: fhId,
-        looseBatchId: lbId,
-        activeDrumId: ad.id,
-        date,
-        createdAt: Date.now(),
-        liters: Number(liters.toFixed(2)),
-        unitCost: Number(estUnitCost.toFixed(2)),
-        totalCost: Number((liters * estUnitCost).toFixed(2)),
-        note: note || (closeDrum ? 'ড্রাম শেষ' : `চালু ড্রাম (${ad.pours.length} নং বার)`)
-      });
-
-      if (closeDrum) {
-        const totalLiters = ad.pouredLiters;
-        const actualUnitCost = Number((ad.buyCost / totalLiters).toFixed(4));
-        const variance = Number((totalLiters - 200).toFixed(2));
-        const drumBatchIds = new Set(ad.pours.map(x => x.looseBatchId));
-
-        // 1. এই ড্রামের সব অবশিষ্ট looseBatches-এ আসল প্রতি লিটার কেনা দাম আপডেট
-        p.looseBatches.forEach(lb => {
-          if (lb.activeDrumId === ad.id || drumBatchIds.has(lb.id)) {
-            lb.unitCost = actualUnitCost;
-          }
-        });
-
-        // 2. এই ড্রামের fuelInputHistory এন্ট্রিগুলোর প্রতি লিটার দাম আপডেট
-        p.fuelInputHistory.forEach(h => {
-          if (h.activeDrumId === ad.id || drumBatchIds.has(h.looseBatchId)) {
-            h.unitCost = Number(actualUnitCost.toFixed(2));
-            h.totalCost = Number((Number(h.liters) * actualUnitCost).toFixed(2));
-          }
-        });
-
-        // 3. এই ড্রাম থেকে ইতিমধ্যে বিক্রি হয়ে যাওয়া মেমো ও দৈনিক ক্যাশের লাভ-ক্ষতি আসল দরে সমন্বয়
-        state.sales.forEach(s => {
-          let saleChanged = false;
-          s.items.forEach(item => {
-            if (!Array.isArray(item.consumedBatches)) return;
-            let itemChanged = false;
-            item.consumedBatches.forEach(cb => {
-              if (drumBatchIds.has(cb.id)) {
-                cb.unitCost = actualUnitCost;
-                itemChanged = true;
-              }
-            });
-            if (itemChanged) {
-              saleChanged = true;
-              item.costTotal = Number(item.consumedBatches.reduce((sum, cb) => sum + (Number(cb.qty) * Number(cb.unitCost)), 0).toFixed(2));
-              item.profit = Number((Number(item.total) - item.costTotal).toFixed(2));
-            }
-          });
-          if (saleChanged) {
-            s.totalCost = Number(s.items.reduce((sum, i) => sum + Number(i.costTotal || 0), 0).toFixed(2));
-            s.totalProfit = Number((Number(s.todayTotal) - s.totalCost).toFixed(2));
-          }
-        });
-
-        const kind = pid === 'p10' ? 'petrol' : 'octane';
-        const arrKey = kind + 'ConsumedLooseBatches';
-        const costKey = kind + 'CostTotal';
-        Object.keys(state.dailyCash).forEach(d => {
-          const dc = state.dailyCash[d];
-          if (Array.isArray(dc[arrKey]) && dc[arrKey].length > 0) {
-            let changed = false;
-            dc[arrKey].forEach(cb => {
-              if (drumBatchIds.has(cb.id)) {
-                cb.unitCost = actualUnitCost;
-                changed = true;
-              }
-            });
-            if (changed) {
-              dc[costKey] = Number(dc[arrKey].reduce((sum, cb) => sum + (Number(cb.qty) * Number(cb.unitCost)), 0).toFixed(2));
-            }
-          }
-        });
-
-        p.closedDrums.unshift({
-          id: ad.id,
-          openedDate: ad.openedDate,
-          closedDate: date,
-          buyCost: ad.buyCost,
-          totalLiters,
-          actualUnitCost: Number(actualUnitCost.toFixed(2)),
-          variance,
-          pourCount: ad.pours.length
-        });
-        p.activeDrum = null;
-
-        const varText = variance === 0 ? 'সঠিক 200 লি.' : variance > 0 ? `+${fmtNum(variance)} লি. বেশি` : `${fmtNum(variance)} লি. ঘাটতি`;
-        saveState();
-        closeModal();
-        showToast(`${p.name} ড্রাম শেষ! মোট ${fmtNum(totalLiters)} লি. (${varText}) — আসল দর ${fmtTaka(actualUnitCost)}/লি.`);
-        renderCurrentTab();
-        return;
-      }
-
-      saveState();
-      closeModal();
-      showToast(`${p.name} ${fmtNum(liters)} লিটার খুচরা মজুদে যুক্ত হয়েছে! (এই ড্রামে মোট ${fmtNum(ad.pouredLiters)} লি.)`);
-      renderCurrentTab();
-    }
-
     function openFuelManualAddModal(pid) {
       const p = state.products.find(x => x.id === pid); if (!p) return;
       const defaultCost = getFuelFallbackUnitCost(p);
-      openModal(`${p.name} — খুচরা বিক্রির জন্য লিটার ইনপুট`, `
+      openModal(`${p.name} — খুচরা তেল ইন (লিটার)`, `
         <form onsubmit="submitFuelManualAdd(event,'${pid}')" class="space-y-3">
           <div class="p-3 rounded-xl bg-slate-50 border text-xs text-slate-600 flex justify-between items-center">
             <span>বর্তমান খুচরা মজুদ:</span>
@@ -3480,8 +3221,8 @@
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="text-xs font-semibold text-slate-600">কত লিটার বের করলেন? *</label>
-              <input type="number" step="0.01" min="0.1" name="liters" placeholder="যেমন: 201 বা 198" required class="w-full px-3 py-2 rounded-xl border text-sm font-bold text-emerald-700 mt-1" />
+              <label class="text-xs font-semibold text-slate-600">কত লিটার ইন করবেন? *</label>
+              <input type="number" step="0.01" min="0.1" name="liters" placeholder="যেমন: 50 / 100 / 200" required class="w-full px-3 py-2 rounded-xl border text-sm font-bold text-emerald-700 mt-1" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600">প্রতি লিটার কেনা দাম (৳) *</label>
@@ -3490,7 +3231,7 @@
           </div>
           <div>
             <label class="text-xs font-semibold text-slate-600">নোট (ঐচ্ছিক)</label>
-            <input type="text" name="note" placeholder="যেমন: নতুন ড্রাম থেকে বের করা হয়েছে" class="w-full px-3 py-2 rounded-xl border text-sm mt-1" />
+            <input type="text" name="note" placeholder="যেমন: খুচরা তেল ইন" class="w-full px-3 py-2 rounded-xl border text-sm mt-1" />
           </div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">খুচরা মজুদে যোগ করুন</button>
         </form>
@@ -3515,7 +3256,7 @@
       const lbId = uid('lb');
       p.looseBatches.push({ id: lbId, date, qty: liters, unitCost: Number(unitCost.toFixed(4)) });
       p.looseLiters = Number(((p.looseLiters || 0) + liters).toFixed(2));
-      p.buyPrice = Number(unitCost.toFixed(2));
+      p.looseBuyPrice = Number(unitCost.toFixed(2));
       p.fuelInputHistory.unshift({
         id: uid('fh'),
         looseBatchId: lbId,
@@ -3536,52 +3277,15 @@
     function openFuelInputHistoryModal(pid) {
       const p = state.products.find(x => x.id === pid); if (!p) return;
       const list = Array.isArray(p.fuelInputHistory) ? p.fuelInputHistory : [];
-      const closedList = Array.isArray(p.closedDrums) ? p.closedDrums : [];
       const totalLiters = list.reduce((a, b) => a + Number(b.liters || 0), 0);
-      openModal(`${p.name} — ড্রাম ও লিটার হিস্ট্রি`, `
+      openModal(`${p.name} — খুচরা লিটার ইন হিস্ট্রি`, `
         <div class="space-y-4">
           <div class="p-3 rounded-xl bg-slate-50 border flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm">
-            <span>ইনট্যাক্ট: <b>${fmtNum(p.intactDrums)} ড্রাম</b></span>
-            <span>খুচরা মজুদ: <b class="text-emerald-700">${fmtNum(p.looseLiters)} লিটার</b></span>
-            <span>মোট ইনপুট: <b>${fmtNum(totalLiters)} লি.</b></span>
+            <span>বর্তমান খুচরা মজুদ: <b class="text-emerald-700">${fmtNum(p.looseLiters)} লিটার</b></span>
+            <span>সর্বশেষ কেনা দর: <b class="text-indigo-700">${fmtTaka(getFuelFallbackUnitCost(p))}/লি.</b></span>
+            <span>মোট ইন: <b>${fmtNum(totalLiters)} লি.</b></span>
           </div>
 
-          ${closedList.length > 0 ? `
-            <div>
-              <h4 class="text-xs font-bold text-slate-700 mb-1.5">🛢️ সম্পন্ন ড্রাম হিস্ট্রি (কম/বেশি হিসাব)</h4>
-              <div class="overflow-x-auto max-h-44 overflow-y-auto border rounded-xl">
-                <table class="w-full text-xs text-left">
-                  <thead class="bg-amber-50 sticky top-0">
-                    <tr>
-                      <th class="p-2">খোলা → শেষ</th>
-                      <th class="p-2 text-center">মোট লিটার</th>
-                      <th class="p-2 text-center">200 লি. তুলনায়</th>
-                      <th class="p-2 text-right">ড্রাম দাম</th>
-                      <th class="p-2 text-right">আসল দর/লি.</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y">
-                    ${closedList.map(cd => `
-                      <tr class="hover:bg-slate-50">
-                        <td class="p-2 text-slate-600 whitespace-nowrap">${cd.openedDate} → ${cd.closedDate}</td>
-                        <td class="p-2 text-center font-bold text-slate-900">${fmtNum(cd.totalLiters)} লি.</td>
-                        <td class="p-2 text-center">
-                          <span class="px-2 py-0.5 rounded font-bold ${cd.variance > 0 ? 'bg-emerald-100 text-emerald-700' : cd.variance < 0 ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'}">
-                            ${cd.variance > 0 ? '+' + fmtNum(cd.variance) + ' লি.' : cd.variance < 0 ? fmtNum(cd.variance) + ' লি.' : 'সঠিক 200'}
-                          </span>
-                        </td>
-                        <td class="p-2 text-right font-semibold">${fmtTaka(cd.buyCost)}</td>
-                        <td class="p-2 text-right font-bold text-indigo-700">${fmtTaka(cd.actualUnitCost)}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ` : ''}
-
-          <div>
-            <h4 class="text-xs font-bold text-slate-700 mb-1.5">📋 ধাপে ধাপে লিটার বের করার হিস্ট্রি</h4>
           <div class="overflow-x-auto max-h-80 overflow-y-auto border rounded-xl">
             <table class="w-full text-xs text-left">
               <thead class="bg-slate-100 sticky top-0">
@@ -3595,7 +3299,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y">
-                ${list.length === 0 ? `<tr><td colspan="6" class="text-center py-6 text-slate-400">এখনো কোনো লিটার ইনপুট দেওয়া হয়নি</td></tr>` :
+                ${list.length === 0 ? `<tr><td colspan="6" class="text-center py-6 text-slate-400">এখনো কোনো খুচরা লিটার ইন দেওয়া হয়নি</td></tr>` :
                   list.map(h => `
                     <tr class="hover:bg-slate-50">
                       <td class="p-2.5 text-slate-600 whitespace-nowrap">${h.date}</td>
@@ -3610,7 +3314,6 @@
                   `).join('')}
               </tbody>
             </table>
-          </div>
           </div>
         </div>
       `, 'max-w-3xl');
@@ -3699,9 +3402,9 @@
         p.looseBatches.push({ id: newLbId, date: newDate, qty: literDelta, unitCost: Number(newUnitCost.toFixed(4)) });
       }
 
-      // If latest entry, update default per-liter buyPrice
+      // If latest entry, update default per-liter looseBuyPrice (NOT drum buyPrice)
       if (p.fuelInputHistory.length > 0 && p.fuelInputHistory[0].id === histId) {
-        p.buyPrice = Number(newUnitCost.toFixed(2));
+        p.looseBuyPrice = Number(newUnitCost.toFixed(2));
       }
 
       // Retroactively recalculate sales & dailyCash costs if this batch was already consumed
@@ -3764,6 +3467,8 @@
       const sel = document.getElementById('purch-prod'); if (!sel) return;
       const p = state.products.find(x => x.id === sel.value); if (!p) return;
       document.getElementById('purch-qty-lbl').textContent = `পরিমাণ (${p.isOil ? 'ড্রাম' : p.unit})`;
+      const priceLbl = document.getElementById('purch-price-lbl');
+      if (priceLbl) priceLbl.textContent = p.isOil ? 'প্রতি ড্রাম কেনা দর (৳)' : 'ক্রয় দর (৳)';
       document.getElementById('purch-price').value = p.isAvgCost ? getProductAvgBuyCost(p) : p.buyPrice;
       calcPurch();
     }
@@ -3792,7 +3497,7 @@
     }
 
     /*************************************************************************
-     * 12. ব্যাংক, কোম্পানি ও স্টাফ (পাসওয়ার্ড সুরক্ষিত এডিট)
+     12. ব্যাংক, কোম্পানি ও স্টাফ (পাসওয়ার্ড সুরক্ষিত এডিট)
      *************************************************************************/
     function getBankTypeLabel(type) {
       if (type === 'deposit') return 'জমা';
@@ -4346,7 +4051,7 @@
     }
 
     /*************************************************************************
-     * 13. দৈনিক ক্যাশ মিলানো (Opening Cash + 8-Point + Gas/Diesel Sold)
+     13. দৈনিক ক্যাশ মিলানো (Opening Cash + 8-Point + Gas/Diesel Sold)
      *************************************************************************/
     function renderDailyCash(container) {
       const r = getDayReconciliationData(cashDate);
@@ -4376,7 +4081,7 @@
             ` : isUnlockedForEdit ? `
               <div class="flex flex-wrap items-center gap-2">
                 <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">🔓 এডিট মোড চালু (পরিবর্তন হিস্ট্রিতে থাকবে)</span>
-                <button onclick="unlockedClosedCashDate=null; renderCurrentTab()" class="px-3 py-1 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">বাতিল</button>
+                <button onclick="unlockedClosedCashDate=null; renderCurrentTab()" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">বাতিল</button>
               </div>
             ` : `<span class="text-xs text-slate-500">চলমান তারিখ: <b>${state.workingDate}</b></span>`}
           </div>
@@ -4798,7 +4503,7 @@
     }
 
     /*************************************************************************
-     * 14. লাভ-ক্ষতি (Daily Status + Monthly Closing + Standalone Cash Diff)
+     14. লাভ-ক্ষতি (Daily Status + Monthly Closing + Standalone Cash Diff)
      *************************************************************************/
     function computePeriodPnL(mode, key) {
       const match = d => mode === 'daily' ? d === key : d.startsWith(key);
@@ -4825,8 +4530,8 @@
         const dc = state.dailyCash[d];
         const pL = Number(dc.petrolLiters || 0), pR = Number(dc.petrolRate || petrol.sellPrice);
         const oL = Number(dc.octaneLiters || 0), oR = Number(dc.octaneRate || octane.sellPrice);
-        if (pL > 0) addStat('p10_retail', 'পেট্রোল (খুচরা লিটার)', 'লিটার', 'oil', pL, pL * pR, dc.petrolCostTotal !== undefined ? Number(dc.petrolCostTotal) : pL * (petrol.buyPrice / 200));
-        if (oL > 0) addStat('p11_retail', 'অকটেন (খুচরা লিটার)', 'লিটার', 'oil', oL, oL * oR, dc.octaneCostTotal !== undefined ? Number(dc.octaneCostTotal) : oL * (octane.buyPrice / 200));
+        if (pL > 0) addStat('p10_retail', 'পেট্রোল (খুচরা লিটার)', 'লিটার', 'oil', pL, pL * pR, dc.petrolCostTotal !== undefined ? Number(dc.petrolCostTotal) : Number((pL * getFuelFallbackUnitCost(petrol)).toFixed(2)));
+        if (oL > 0) addStat('p11_retail', 'অকটেন (খুচরা লিটার)', 'লিটার', 'oil', oL, oL * oR, dc.octaneCostTotal !== undefined ? Number(dc.octaneCostTotal) : Number((oL * getFuelFallbackUnitCost(octane)).toFixed(2)));
 
         if (dc.actualCash !== undefined && dc.expectedCash !== undefined) {
           const diff = Number((dc.actualCash - dc.expectedCash).toFixed(2));
@@ -5064,7 +4769,7 @@
     }
 
     /*************************************************************************
-     * 14.5 স্থায়ী এডিট হিস্ট্রি (এডিট বা ডিলিট করা যাবে না)
+     14.5 স্থায়ী এডিট হিস্ট্রি (এডিট বা ডিলিট করা যাবে না)
      *************************************************************************/
     function buildEditHistoryRowsHtml() {
       const all = Array.isArray(state.editHistory) ? state.editHistory : [];
@@ -5152,7 +4857,7 @@
     }
 
     /*************************************************************************
-     * 15. ব্যাকআপ, রিস্টোর, ডেমো ডাটা ও রিসেট
+     15. ব্যাকআপ, রিস্টোর, ডেমো ডাটা ও রিসেট
      *************************************************************************/
     function exportBackup() {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -5204,44 +4909,48 @@
           const p9 = state.products.find(p => p.id === 'p9');
           p9.stock = 5; p9.batches = [{ id: 'b3', purchaseId: 'purch3', date: d3, qty: 5, originalQty: 5, unitCost: 21000 }];
           const p10 = state.products.find(p => p.id === 'p10');
-          p10.looseLiters = 199; p10.buyPrice = 120;
+          p10.intactDrums = 3; p10.buyPrice = 24000;
+          p10.batches = [{ id: 'b4', purchaseId: 'purch4', date: d3, qty: 3, originalQty: 3, unitCost: 24000 }];
+          p10.looseLiters = 199; p10.looseBuyPrice = 120;
           p10.looseBatches = [{ id: 'lb1', date: d1, qty: 199, unitCost: 120 }];
-          p10.fuelInputHistory = [{ id: 'fh1', looseBatchId: 'lb1', date: d1, createdAt: baseTs - 3000, liters: 199, unitCost: 120, totalCost: 23880, note: 'ড্রাম থেকে বের করা হয়েছে' }];
+          p10.fuelInputHistory = [{ id: 'fh1', looseBatchId: 'lb1', date: d1, createdAt: baseTs - 3000, liters: 199, unitCost: 120, totalCost: 23880, note: 'খুচরা তেল ইন' }];
           const p11 = state.products.find(p => p.id === 'p11');
-          p11.looseLiters = 201; p11.buyPrice = 125;
+          p11.intactDrums = 2; p11.buyPrice = 25000;
+          p11.batches = [{ id: 'b5', purchaseId: 'purch5', date: d3, qty: 2, originalQty: 2, unitCost: 25000 }];
+          p11.looseLiters = 201; p11.looseBuyPrice = 125;
           p11.looseBatches = [{ id: 'lb2', date: d1, qty: 201, unitCost: 125 }];
-          p11.fuelInputHistory = [{ id: 'fh2', looseBatchId: 'lb2', date: d1, createdAt: baseTs - 2500, liters: 201, unitCost: 125, totalCost: 25125, note: 'ড্রাম থেকে বের করা হয়েছে' }];
+          p11.fuelInputHistory = [{ id: 'fh2', looseBatchId: 'lb2', date: d1, createdAt: baseTs - 2500, liters: 201, unitCost: 125, totalCost: 25125, note: 'খুচরা তেল ইন' }];
 
-        state.purchases.push(
-          { id: 'purch2', date: d1, createdAt: baseTs - 2000, companyId: 'comp1', productId: 'p1', qty: 25, unitPrice: 1360, total: 34000, paid: 20000, due: 14000 },
-          { id: 'purch1', date: d3, createdAt: baseTs - 4000, companyId: 'comp1', productId: 'p1', qty: 15, unitPrice: 1320, total: 19800, paid: 19800, due: 0 }
-        );
+          state.purchases.push(
+            { id: 'purch2', date: d1, createdAt: baseTs - 2000, companyId: 'comp1', productId: 'p1', qty: 25, unitPrice: 1360, total: 34000, paid: 20000, due: 14000 },
+            { id: 'purch1', date: d3, createdAt: baseTs - 4000, companyId: 'comp1', productId: 'p1', qty: 15, unitPrice: 1320, total: 19800, paid: 19800, due: 0 }
+          );
 
-        state.wholesaleCustomers.push(
-          { id: 'wc1', name: 'আল-মদিনা হোটেল (রফিকুল)', phone: '01711223344', address: 'জাফলং বাজার', openingDue: 4500, specialNote: '10টা খালি গ্যাসের বোতল পাই' },
-          { id: 'wc2', name: 'বিসমিল্লাহ স্টোর (হাজী সালাম)', phone: '', address: 'তামাবিল রোড', openingDue: 1200, specialNote: '' }
-        );
-        state.retailCustomers.push(
-          { id: 'rc1', name: 'কামাল মিয়া', phone: '01911002233', address: 'গোয়াইনঘাট', openingDue: 0, specialNote: '2টি রেগুলেটর বাকি', history: [{ id: 'rh1', date: t, createdAt: baseTs - 1000, type: 'due', amount: 450, note: '12 কেজি গ্যাস বাকি' }] }
-        );
+          state.wholesaleCustomers.push(
+            { id: 'wc1', name: 'আল-মদিনা হোটেল (রফিকুল)', phone: '01711223344', address: 'জাফলং বাজার', openingDue: 4500, specialNote: '10টা খালি গ্যাসের বোতল পাই' },
+            { id: 'wc2', name: 'বিসমিল্লাহ স্টোর (হাজী সালাম)', phone: '', address: 'তামাবিল রোড', openingDue: 1200, specialNote: '' }
+          );
+          state.retailCustomers.push(
+            { id: 'rc1', name: 'কামাল মিয়া', phone: '01911002233', address: 'গোয়াইনঘাট', openingDue: 0, specialNote: '2টি রেগুলেটর বাকি', history: [{ id: 'rh1', date: t, createdAt: baseTs - 1000, type: 'due', amount: 450, note: '12 কেজি গ্যাস বাকি' }] }
+          );
 
-        state.sales.push({
-          id: 'sale1', invoiceNo: 'MVE-10001', date: t, createdAt: baseTs - 500, customerType: 'wholesale', customerId: 'wc1',
-          customerName: 'আল-মদিনা হোটেল (রফিকুল)', customerPhone: '01711223344', customerAddress: 'জাফলং বাজার', remarks: 'আগামীকাল বাকি দিবে',
-          items: [
-            { productId: 'p1', pnlCat: 'gas', mode: 'std', name: '12 কেজি জে.এম.আই / ফ্রেশ রিফিল', qty: 5, unit: 'টি', price: 1450, total: 7250, costTotal: 6600, profit: 650, consumedBatches: [{ id: 'b1', purchaseId: 'purch1', qty: 5, unitCost: 1320 }] },
-            { productId: 'p2', pnlCat: 'gas', mode: 'package', linkedRefillId: 'p1', packageRateUsed: 1450, name: '12 কেজি জে.এম.আই / ফ্রেশ প্যাকেজ', qty: 1, unit: 'টি', price: 3000, total: 3000, costTotal: 2770, profit: 230, consumedBatches: [{ id: 'b1', purchaseId: 'purch1', qty: 1, unitCost: 1320 }] }
-          ],
-          todayTotal: 10250, shabek: 4500, grandTotal: 14750, paid: 10000, remainingDue: 4750, totalCost: 9370, totalProfit: 880
-        });
+          state.sales.push({
+            id: 'sale1', invoiceNo: 'MVE-10001', date: t, createdAt: baseTs - 500, customerType: 'wholesale', customerId: 'wc1',
+            customerName: 'আল-মদিনা হোটেল (রফিকুল)', customerPhone: '01711223344', customerAddress: 'জাফলং বাজার', remarks: 'আগামীকাল বাকি দিবে',
+            items: [
+              { productId: 'p1', pnlCat: 'gas', mode: 'std', name: '12 কেজি জে.এম.আই / ফ্রেশ রিফিল', qty: 5, unit: 'টি', price: 1450, total: 7250, costTotal: 6600, profit: 650, consumedBatches: [{ id: 'b1', purchaseId: 'purch1', qty: 5, unitCost: 1320 }] },
+              { productId: 'p2', pnlCat: 'gas', mode: 'package', linkedRefillId: 'p1', packageRateUsed: 1450, name: '12 কেজি জে.এম.আই / ফ্রেশ প্যাকেজ', qty: 1, unit: 'টি', price: 3000, total: 3000, costTotal: 2770, profit: 230, consumedBatches: [{ id: 'b1', purchaseId: 'purch1', qty: 1, unitCost: 1320 }] }
+            ],
+            todayTotal: 10250, shabek: 4500, grandTotal: 14750, paid: 10000, remainingDue: 4750, totalCost: 9370, totalProfit: 880
+          });
 
-        state.expenses.push({ id: 'ex1', date: t, createdAt: baseTs - 300, category: 'বাসার বাজার', note: 'মাছ ও সবজি', amount: 850 });
-        state.staff.push({ id: 'stf1', name: 'জসিম উদ্দিন', role: 'সেলসম্যান', phone: '01722334455', monthlySalary: 12000 });
-        state.dailyCash[d1] = { openingCash: 5000, petrolLiters: 40, petrolRate: 127, petrolCostTotal: 4800, octaneLiters: 25, octaneRate: 132, octaneCostTotal: 3125, expectedCash: 13380, actualCash: 13230, diff: -150, closed: true };
-        state.dailyCash[t] = { openingCash: 13230, petrolLiters: 50, petrolRate: 127, petrolCostTotal: 6000, octaneLiters: 30, octaneRate: 132, octaneCostTotal: 3750 };
+          state.expenses.push({ id: 'ex1', date: t, createdAt: baseTs - 300, category: 'বাসার বাজার', note: 'মাছ ও সবজি', amount: 850 });
+          state.staff.push({ id: 'stf1', name: 'জসিম উদ্দিন', role: 'সেলসম্যান', phone: '01722334455', monthlySalary: 12000 });
+          state.dailyCash[d1] = { openingCash: 5000, petrolLiters: 40, petrolRate: 127, petrolCostTotal: 4800, octaneLiters: 25, octaneRate: 132, octaneCostTotal: 3125, expectedCash: 13380, actualCash: 13230, diff: -150, closed: true };
+          state.dailyCash[t] = { openingCash: 13230, petrolLiters: 50, petrolRate: 127, petrolCostTotal: 6000, octaneLiters: 30, octaneRate: 132, octaneCostTotal: 3750 };
 
-        logEditHistory('সিস্টেম', 'ডেমো ডাটা লোড', 'নমুনা ডেমো ডাটা লোড করা হয়েছে');
-        saveState(); showToast('ডেমো ডাটা সফলভাবে লোড হয়েছে!'); renderSidebar(); renderCurrentTab();
+          logEditHistory('সিস্টেম', 'ডেমো ডাটা লোড', 'নমুনা ডেমো ডাটা লোড করা হয়েছে');
+          saveState(); showToast('ডেমো ডাটা সফলভাবে লোড হয়েছে!'); renderSidebar(); renderCurrentTab();
         });
       }, ADMIN_PASSWORD, 'ডেমো ডাটা লোড করতে অ্যাডমিন পাসওয়ার্ড প্রয়োজন');
     }
