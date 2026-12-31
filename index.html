@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>মামা ভাগ্নে এন্টারপ্রাইজ | দোকান ম্যানেজমেন্ট</title>
-  
+
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="মামা ভাগ্নে" />
   <link rel="apple-touch-icon" href="icon.png" />
-  
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -34,27 +34,64 @@
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
     @media print {
-      body * { visibility: hidden !important; }
-      #printable-memo, #printable-memo * { visibility: visible !important; }
-      #printable-memo {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        background: white !important;
-        padding: 16px !important;
+      html, body {
+        background: #ffffff !important;
         margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
+        padding: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
-      .no-print { display: none !important; }
+      /* প্রিন্টের সময় মূল অ্যাপ পুরোপুরি হাইড থাকবে, শুধু #print-root প্রিন্ট হবে (একাধিক কপি আসার সমস্যা চিরতরে সমাধান) */
+      body > *:not(#print-root) {
+        display: none !important;
+      }
+      #print-root {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #print-root * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #print-root .no-print {
+        display: none !important;
+      }
+      #print-root .print-avoid-break,
+      #print-root tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      #print-root thead {
+        display: table-header-group !important;
+      }
+      #print-root .overflow-x-auto,
+      #print-root .overflow-y-auto,
+      #print-root .overflow-hidden {
+        overflow: visible !important;
+        max-height: none !important;
+      }
     }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+  <!-- Dedicated Isolated Print Root (Fixes 3-4 duplicate page print bug) -->
+  <div id="print-root" class="hidden"></div>
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
@@ -224,7 +261,7 @@
   <!-- Main Application Script (Global Scope for Inline Event Handlers) -->
   <script>
     /*************************************************************************
-     1. ডাটাবেস ও প্রাথমিক কনফিগারেশন (16 Products, Linked Packages, FIFO)
+1. ডাটাবেস ও প্রাথমিক কনফিগারেশন (Products, Linked Packages, FIFO)
      *************************************************************************/
     const STORAGE_KEY = 'mve_shop_data_v5_fifo';
     const LEGACY_KEYS = ['mve_shop_data_v6_cloud', 'mve_shop_data_v4', 'mve_shop_data_v3', 'mve_shop_data_v2', 'mve_shop_data_v1'];
@@ -327,6 +364,51 @@
       const d = new Date(Date.UTC(y, m - 1, day));
       if (isNaN(d.getTime())) return dateStr;
       return `${BN_DAYS[d.getUTCDay()]}, ${toBnDigits(d.getUTCDate())} ${BN_MONTHS[d.getUTCMonth()]} ${toBnDigits(d.getUTCFullYear())}`;
+    }
+
+    function formatBengaliMonthName(ym) {
+      if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
+      const [y, m] = ym.split('-').map(Number);
+      if (m < 1 || m > 12) return ym;
+      return `${BN_MONTHS[m - 1]} ${y}`;
+    }
+
+    // ক্লিন আইসোলেটেড প্রিন্ট সিস্টেম (একই পেজ ৩-৪ কপি হওয়ার সমস্যা সম্পূর্ণ সমাধান)
+    let _printCleanupTimer = null;
+    function printElementById(elementId, docTitle = '', isPdfHint = false) {
+      const target = document.getElementById(elementId);
+      const printRoot = document.getElementById('print-root');
+      if (!target || !printRoot) {
+        showToast('প্রিন্ট করার কনটেন্ট পাওয়া যায়নি!', 'error');
+        return;
+      }
+
+      const prevTitle = document.title;
+      if (docTitle) document.title = docTitle;
+
+      printRoot.innerHTML = '';
+      const clone = target.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.classList.remove('max-h-[84vh]', 'overflow-y-auto', 'shadow-sm', 'shadow-xs', 'shadow-md');
+      printRoot.appendChild(clone);
+
+      if (isPdfHint) {
+        showToast('প্রিন্ট ডায়ালগ থেকে "Save as PDF" নির্বাচন করে PDF ডাউনলোড করুন', 'info');
+      }
+
+      const cleanup = () => {
+        if (_printCleanupTimer) { clearTimeout(_printCleanupTimer); _printCleanupTimer = null; }
+        printRoot.innerHTML = '';
+        document.title = prevTitle;
+        window.removeEventListener('afterprint', cleanup);
+      };
+
+      window.addEventListener('afterprint', cleanup);
+      _printCleanupTimer = setTimeout(cleanup, 60000);
+
+      setTimeout(() => {
+        window.print();
+      }, 120);
     }
 
     function getInitialState() {
@@ -548,6 +630,24 @@
       return 'other';
     }
 
+    // ডাটাবেসে থাকা সকল মাসের তালিকা (আগের মাসগুলোর PDF সহজে বের করার জন্য)
+    function getAvailableMonths() {
+      const set = new Set();
+      const addDate = (d) => {
+        if (typeof d === 'string' && /^\d{4}-\d{2}/.test(d)) set.add(d.slice(0, 7));
+      };
+      addDate(state.workingDate);
+      addDate(profitMonth);
+      (state.sales || []).forEach(s => addDate(s.date));
+      (state.expenses || []).forEach(e => addDate(e.date));
+      (state.staffPayments || []).forEach(p => addDate(p.date));
+      Object.keys(state.dailyCash || {}).forEach(addDate);
+      Object.keys(state.closedMonths || {}).forEach(ym => {
+        if (/^\d{4}-\d{2}$/.test(ym)) set.add(ym);
+      });
+      return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }
+
     // পুরো স্টেটকে মূল ডকুমেন্ট (core) এবং মাসভিত্তিক ডকুমেন্টে (months/{YYYY-MM}) ভাগ করা
     function partitionStateByMonth(rawState) {
       const clean = JSON.parse(JSON.stringify(rawState || getInitialState()));
@@ -643,7 +743,6 @@
         }
       });
 
-      // নতুন এন্ট্রিগুলো আগে রাখার জন্য তারিখ ও createdAt অনুযায়ী সাজানো
       const sortNewestFirst = (a, b) => {
         const tDiff = (Number(b && b.createdAt) || 0) - (Number(a && a.createdAt) || 0);
         if (tDiff !== 0) return tDiff;
@@ -670,7 +769,7 @@
     }
 
     function computeStorageMetrics(st = state) {
-      const limitBytes = 1048576; // 1 MB Firestore per-document hard limit
+      const limitBytes = 1048576;
       const { core, months, monthKeys } = partitionStateByMonth(st);
       const coreBytes = utf8ByteSize(core);
       const monthStats = monthKeys.map(ym => {
@@ -827,7 +926,7 @@
     }
 
     /*************************************************************************
-     2. FIFO ব্যাচ-ভিত্তিক ক্রয়মূল্য ইঞ্জিন (EXACT FIFO - NO AVERAGING)
+2. FIFO ব্যাচ-ভিত্তিক ক্রয়মূল্য ইঞ্জিন (EXACT FIFO - NO AVERAGING)
      *************************************************************************/
     function getProductAvgBuyCost(p) {
       if (!p) return 0;
@@ -882,7 +981,7 @@
     }
 
     /*************************************************************************
-     3. হেল্পার, পাসওয়ার্ড গার্ড ও মডাল ফাংশন
+3. হেল্পার, পাসওয়ার্ড গার্ড ও মডাল ফাংশন
      *************************************************************************/
     const uid = (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const fmtTaka = (n) => '৳' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -901,7 +1000,6 @@
       setTimeout(() => { el.classList.add('opacity-0', '-translate-y-2'); setTimeout(() => el.remove(), 300); }, 3000);
     }
 
-    // পাসওয়ার্ড ভেরিফিকেশন মডাল (এডিট ও ডিলিট সুরক্ষার জন্য)
     function togglePasswordVisibility() {
       const inp = document.getElementById('password-modal-input');
       if (!inp) return;
@@ -996,7 +1094,7 @@
     }
 
     /*************************************************************************
-     4. কোর ক্যালকুলেশন ইঞ্জিন
+4. কোর ক্যালকুলেশন ইঞ্জিন
      *************************************************************************/
     function getWholesaleDue(customerId) {
       const c = state.wholesaleCustomers.find(x => x.id === customerId);
@@ -1126,7 +1224,7 @@
     }
 
     /*************************************************************************
-     5. নেভিগেশন (Sidebar & Router)
+5. নেভিগেশন (Sidebar & Router)
      *************************************************************************/
     function updateDateLabels() {
       const sbEl = document.getElementById('sidebar-working-date');
@@ -1201,7 +1299,7 @@
     }
 
     /*************************************************************************
-     6. ড্যাশবোর্ড
+6. ড্যাশবোর্ড
      *************************************************************************/
     function renderDashboard(container) {
       const today = state.workingDate;
@@ -1274,7 +1372,6 @@
             <div>
               <div class="flex items-center justify-between gap-2">
                 <h4 class="font-extrabold text-lg text-[#312e81]">অকটেন (খুচরা)</h4>
-                
               </div>
               <p class="text-2xl font-extrabold text-[#312e81] mt-1.5">
                 ${fmtNum(octane.looseLiters)} <span class="text-sm font-bold text-[#3730a3]">লিটার মজুদ</span>
@@ -1381,7 +1478,7 @@
     }
 
     /*************************************************************************
-     7. বিক্রয় ও ক্যাশ মেমো (Linked Package FIFO + Oil Hiding + Edit/Delete Password)
+7. বিক্রয় ও ক্যাশ মেমো (Linked Package FIFO + Oil Hiding + Edit/Delete Password)
      *************************************************************************/
     function renderSales(container) {
       const todayTotal = saleCart.reduce((a, b) => a + b.total, 0);
@@ -1968,7 +2065,6 @@
       s.totalCost = Number(totalCost.toFixed(2));
       s.totalProfit = totalProfit;
 
-      // খুচরা কাস্টমারের হিস্ট্রি সিঙ্ক
       if (s.customerType === 'retail') {
         const netTodayDue = Number((todayTotal - newPaid).toFixed(2));
         state.retailCustomers.forEach(rc => {
@@ -2100,13 +2196,13 @@
         <div class="mt-4 flex justify-end gap-2 no-print">
           <button onclick="openEditSaleModal('${s.id}')" class="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-bold">এডিট</button>
           <button onclick="handleModalCloseClick()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold">${returnToCid ? '← হিস্ট্রিতে ফিরে যান' : 'বন্ধ করুন'}</button>
-          <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-[#1e2371] hover:bg-indigo-900 text-white text-sm font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i> প্রিন্ট করুন</button>
+          <button onclick="printElementById('printable-memo', 'ক্যাশ_মেমো_${s.invoiceNo}')" class="px-4 py-2 rounded-xl bg-[#1e2371] hover:bg-indigo-900 text-white text-sm font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i> প্রিন্ট করুন</button>
         </div>
       `, 'max-w-2xl');
     }
 
     /*************************************************************************
-     8. খরচ ম্যানেজমেন্ট (পাসওয়ার্ড সুরক্ষিত ডিলিট)
+8. খরচ ম্যানেজমেন্ট (পাসওয়ার্ড সুরক্ষিত ডিলিট)
      *************************************************************************/
     function renderExpenses(container) {
       const today = state.workingDate, month = today.slice(0, 7);
@@ -2201,7 +2297,7 @@
     }
 
     /*************************************************************************
-     9. পাইকারি কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
+9. পাইকারি কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
      *************************************************************************/
     function buildWholesaleCardsHtml() {
       const q = wholesaleSearch.trim().toLowerCase();
@@ -2412,7 +2508,6 @@
         }
       });
 
-      // সঠিক ক্রমানুসারে সাজানো (তারিখ + লেনদেনের সময়) ও ক্রমবর্ধমান জের (Running Balance) হিসাব
       rows.sort((a, b) => a.date.localeCompare(b.date) || a.seqTime - b.seqTime);
       let runningBal = Number(c.openingDue) || 0;
       const sequenced = rows.map((r, i) => {
@@ -2493,7 +2588,7 @@
     }
 
     /*************************************************************************
-     10. খুচরা কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
+10. খুচরা কাস্টমার (Password Edit/Delete + Proper Sequence & Running Balance)
      *************************************************************************/
     function buildRetailCardsHtml() {
       const q = retailSearch.trim().toLowerCase();
@@ -2663,7 +2758,6 @@
         ...h,
         seqTime: Number(h.createdAt) || (totalH - idx)
       }));
-      // সঠিক ক্রমানুসারে সাজানো (তারিখ + সময়) ও ক্রমবর্ধমান জের হিসাব
       rows.sort((a, b) => a.date.localeCompare(b.date) || a.seqTime - b.seqTime);
       let runningBal = Number(rc.openingDue) || 0;
       const sequenced = rows.map((h, i) => {
@@ -2811,7 +2905,7 @@
               <button onclick="openFullDueListModal('wholesale')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${filter==='wholesale'?'bg-amber-600 text-white':'bg-slate-100 text-slate-700'}">শুধু পাইকারি (${fmtTaka(wTotal)})</button>
               <button onclick="openFullDueListModal('retail')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${filter==='retail'?'bg-rose-600 text-white':'bg-slate-100 text-slate-700'}">শুধু খুচরা (${fmtTaka(rTotal)})</button>
             </div>
-            <button onclick="window.print()" class="px-4 py-1.5 rounded-xl bg-[#1e2371] hover:bg-indigo-900 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> প্রিন্ট করুন</button>
+            <button onclick="printElementById('printable-memo', 'বাকি_তালিকা_${state.workingDate}')" class="px-4 py-1.5 rounded-xl bg-[#1e2371] hover:bg-indigo-900 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> প্রিন্ট করুন</button>
           </div>
 
           <div id="printable-memo" class="p-3 sm:p-4 border border-slate-200 rounded-xl bg-white">
@@ -2858,7 +2952,7 @@
     }
 
     /*************************************************************************
-     11. মাল ক্রয় ও স্টক (পূর্ণ ড্রাম ও অন্যান্য পণ্য - খুচরা তেল আলাদা)
+11. মাল ক্রয় ও স্টক (পূর্ণ ড্রাম ও অন্যান্য পণ্য - খুচরা তেল আলাদা)
      *************************************************************************/
     function renderInventory(container) {
       const catBadge = (c) => c === 'gas' ? 'bg-emerald-100 text-emerald-700' : c === 'oil' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700';
@@ -2948,7 +3042,6 @@
           ? `বর্তমান ড্রাম স্টক: ${fmtNum(p.intactDrums)} ড্রাম`
           : `বর্তমান স্টক: ${fmtNum(p.stock)} ${p.unit}`;
 
-      // গত 30 দিনের বিক্রয় হিসাব (পেট্রোল/অকটেনের ক্ষেত্রে এখানে শুধু পূর্ণ ড্রাম বিক্রি দেখানো হবে)
       const startDate = addDays(state.workingDate, -29);
       const saleRows = [];
       state.sales.forEach((s, idx) => {
@@ -3062,7 +3155,6 @@
       });
     }
 
-    // ক্রয়মূল্য এবং ক্রয় পরিমাণ (কয়টা কিনলেন) দুইটাই এডিট + পাসওয়ার্ড সুরক্ষা
     function openEditPurchasePriceModal(purchaseId, batchId, prodId = '') {
       const purch = purchaseId ? state.purchases.find(x => x.id === purchaseId) : null;
       const pid = prodId || (purch ? purch.productId : '');
@@ -3135,7 +3227,6 @@
       const qtyDiff = Number((newQty - oldQty).toFixed(4));
       const newRemaining = Math.max(0, Number((newQty - usedQty).toFixed(4)));
 
-      // 1. Update purchase record (auto-fixes Company Due)
       if (purch) {
         purch.qty = newQty;
         purch.unitPrice = newPrice;
@@ -3143,7 +3234,6 @@
         purch.due = Math.max(0, Number((purch.total - (purch.paid || 0)).toFixed(2)));
       }
 
-      // 2. Update stock & matching FIFO batch
       if (prod) {
         prod.buyPrice = newPrice;
         if (prod.type === 'oil_dual') {
@@ -3172,7 +3262,6 @@
         }
       }
 
-      // 3. Retroactively recalculate ALL sales that consumed this batch
       state.sales.forEach(s => {
         let saleChanged = false;
         s.items.forEach(item => {
@@ -3371,17 +3460,14 @@
       const oldDate = h.date;
       const literDelta = Number((newLiters - oldLiters).toFixed(2));
 
-      // Update history entry
       h.date = newDate;
       h.liters = Number(newLiters.toFixed(2));
       h.unitCost = Number(newUnitCost.toFixed(2));
       h.totalCost = Number((newLiters * newUnitCost).toFixed(2));
       h.note = newNote;
 
-      // Update loose stock
       p.looseLiters = Number(Math.max(0, (Number(p.looseLiters) || 0) + literDelta).toFixed(2));
 
-      // Update matching loose FIFO batch
       if (!Array.isArray(p.looseBatches)) p.looseBatches = [];
       let lb = h.looseBatchId
         ? p.looseBatches.find(b => b.id === h.looseBatchId)
@@ -3401,12 +3487,10 @@
         p.looseBatches.push({ id: newLbId, date: newDate, qty: literDelta, unitCost: Number(newUnitCost.toFixed(4)) });
       }
 
-      // If latest entry, update default per-liter looseBuyPrice (NOT drum buyPrice)
       if (p.fuelInputHistory.length > 0 && p.fuelInputHistory[0].id === histId) {
         p.looseBuyPrice = Number(newUnitCost.toFixed(2));
       }
 
-      // Retroactively recalculate sales & dailyCash costs if this batch was already consumed
       if (matchedBatchId && oldUnitCost !== newUnitCost) {
         state.sales.forEach(s => {
           let saleChanged = false;
@@ -3496,7 +3580,7 @@
     }
 
     /*************************************************************************
-     12. ব্যাংক, কোম্পানি ও স্টাফ (পাসওয়ার্ড সুরক্ষিত এডিট)
+12. ব্যাংক, কোম্পানি ও স্টাফ (পাসওয়ার্ড সুরক্ষিত এডিট)
      *************************************************************************/
     function getBankTypeLabel(type) {
       if (type === 'deposit') return 'জমা';
@@ -4050,7 +4134,7 @@
     }
 
     /*************************************************************************
-     13. দৈনিক ক্যাশ মিলানো (Opening Cash + 8-Point + Gas/Diesel Sold)
+13. দৈনিক ক্যাশ মিলানো (Opening Cash + 8-Point + Gas/Diesel Sold)
      *************************************************************************/
     function renderDailyCash(container) {
       const r = getDayReconciliationData(cashDate);
@@ -4502,7 +4586,7 @@
     }
 
     /*************************************************************************
-     14. লাভ-ক্ষতি (Daily Status + Monthly Closing + Standalone Cash Diff)
+14. লাভ-ক্ষতি (Daily Status + Monthly Closing + Overall Colorful PDF Report)
      *************************************************************************/
     function computePeriodPnL(mode, key) {
       const match = d => mode === 'daily' ? d === key : d.startsWith(key);
@@ -4515,12 +4599,66 @@
         prodStats[id].qty += qty; prodStats[id].rev += rev; prodStats[id].cost += cost;
       };
 
+      const gasCustomerMap = {};
+      const oilCustomerMap = {};
+
       state.sales.filter(s => match(s.date)).forEach(s => {
+        const custKey = (s.customerId && s.customerId !== 'walkin')
+          ? `${s.customerType}_${s.customerId}`
+          : `walkin_${(s.customerName || 'খুচরা কাস্টমার').trim()}`;
+        const custLabel = s.customerName || 'খুচরা কাস্টমার';
+        const custTypeLabel = s.customerType === 'wholesale' ? 'পাইকারি' : 'খুচরা';
+
         s.items.forEach(i => {
           const p = state.products.find(x => x.id === i.productId);
-          addStat(i.productId + '_' + i.mode, i.name, i.unit, i.pnlCat || (p ? p.pnlCat : 'gas'), Number(i.qty || 0), Number(i.total || 0), Number(i.costTotal || 0));
+          const cat = i.pnlCat || (p ? p.pnlCat : 'gas');
+          const qty = Number(i.qty || 0);
+          const rev = Number(i.total || 0);
+          const cost = Number(i.costTotal || 0);
+          addStat(i.productId + '_' + i.mode, i.name, i.unit, cat, qty, rev, cost);
+
+          if (cat === 'gas' && qty > 0) {
+            if (!gasCustomerMap[custKey]) {
+              gasCustomerMap[custKey] = { name: custLabel, typeLabel: custTypeLabel, qty: 0, amount: 0, memoCount: 0, _memos: new Set() };
+            }
+            gasCustomerMap[custKey].qty += qty;
+            gasCustomerMap[custKey].amount += rev;
+            gasCustomerMap[custKey]._memos.add(s.id);
+          } else if (cat === 'oil' && qty > 0) {
+            if (!oilCustomerMap[custKey]) {
+              oilCustomerMap[custKey] = { name: custLabel, typeLabel: custTypeLabel, drums: 0, liters: 0, equivLiters: 0, amount: 0, _memos: new Set() };
+            }
+            const isDrumUnit = i.mode === 'drum' || i.unit === 'ড্রাম' || (p && p.type === 'oil_drum');
+            if (isDrumUnit) {
+              oilCustomerMap[custKey].drums += qty;
+              oilCustomerMap[custKey].equivLiters += qty * 200;
+            } else {
+              oilCustomerMap[custKey].liters += qty;
+              oilCustomerMap[custKey].equivLiters += qty;
+            }
+            oilCustomerMap[custKey].amount += rev;
+            oilCustomerMap[custKey]._memos.add(s.id);
+          }
         });
       });
+
+      const topGasCustomers = Object.values(gasCustomerMap)
+        .map(c => ({ name: c.name, typeLabel: c.typeLabel, qty: Number(c.qty.toFixed(2)), amount: Number(c.amount.toFixed(2)), memoCount: c._memos.size }))
+        .sort((a, b) => b.qty - a.qty || b.amount - a.amount)
+        .slice(0, 3);
+
+      const topOilCustomers = Object.values(oilCustomerMap)
+        .map(c => ({
+          name: c.name,
+          typeLabel: c.typeLabel,
+          drums: Number(c.drums.toFixed(2)),
+          liters: Number(c.liters.toFixed(2)),
+          equivLiters: Number(c.equivLiters.toFixed(2)),
+          amount: Number(c.amount.toFixed(2)),
+          memoCount: c._memos.size
+        }))
+        .sort((a, b) => b.equivLiters - a.equivLiters || b.amount - a.amount)
+        .slice(0, 3);
 
       const closingRows = [];
       let shortageTotal = 0, surplusTotal = 0;
@@ -4533,10 +4671,13 @@
         if (oL > 0) addStat('p11_retail', 'অকটেন (খুচরা লিটার)', 'লিটার', 'oil', oL, oL * oR, dc.octaneCostTotal !== undefined ? Number(dc.octaneCostTotal) : Number((oL * getFuelFallbackUnitCost(octane)).toFixed(2)));
 
         if (dc.actualCash !== undefined && dc.expectedCash !== undefined) {
-          const diff = Number((dc.actualCash - dc.expectedCash).toFixed(2));
+          const actualCash = Number(dc.actualCash || 0);
+          const actualBkash = Number(dc.actualBkash || 0);
+          const actualTotal = Number((actualCash + actualBkash).toFixed(2));
+          const diff = dc.diff !== undefined ? Number(dc.diff) : Number((actualTotal - Number(dc.expectedCash || 0)).toFixed(2));
           if (diff < 0) shortageTotal += Math.abs(diff);
           if (diff > 0) surplusTotal += diff;
-          closingRows.push({ date: d, expected: dc.expectedCash, actual: dc.actualCash, diff });
+          closingRows.push({ date: d, expected: Number(dc.expectedCash || 0), actualCash, actualBkash, actual: actualTotal, diff });
         }
       });
 
@@ -4550,10 +4691,431 @@
         else stoveProfit += prof;
       });
       const grossProfit = totalRev - totalCost;
-      const generalExp = state.expenses.filter(e => match(e.date) && !e.autoSource).reduce((a, b) => a + Number(b.amount || 0), 0);
-      const staffExp = state.expenses.filter(e => match(e.date) && e.autoSource === 'staff').reduce((a, b) => a + Number(b.amount || 0), 0);
 
-      return { rows, gasProfit, oilProfit, stoveProfit, totalRev, totalCost, grossProfit, generalExp, staffExp, closingRows, shortageTotal, surplusTotal, netCashDiff: Number((surplusTotal - shortageTotal).toFixed(2)) };
+      // খাতভিত্তিক সাধারণ খরচ আলাদা আলাদা টোটাল
+      const generalExpenseList = state.expenses.filter(e => match(e.date) && !e.autoSource);
+      const generalExp = generalExpenseList.reduce((a, b) => a + Number(b.amount || 0), 0);
+      const expCatMap = {};
+      generalExpenseList.forEach(e => {
+        const cat = (e.category || 'অন্যান্য খরচ').trim();
+        if (!expCatMap[cat]) expCatMap[cat] = { category: cat, count: 0, amount: 0 };
+        expCatMap[cat].count += 1;
+        expCatMap[cat].amount += Number(e.amount || 0);
+      });
+      const expenseByCategory = Object.values(expCatMap)
+        .map(x => ({ ...x, amount: Number(x.amount.toFixed(2)) }))
+        .sort((a, b) => b.amount - a.amount);
+
+      // স্টাফ বেতন ও অগ্রিমের বিস্তারিত হিসাব
+      const staffExp = state.expenses.filter(e => match(e.date) && e.autoSource === 'staff').reduce((a, b) => a + Number(b.amount || 0), 0);
+      const periodStaffPays = (state.staffPayments || []).filter(p => match(p.date));
+      const staffBreakdown = (state.staff || []).map(s => {
+        const pays = periodStaffPays.filter(p => p.staffId === s.id);
+        const taken = Number(pays.reduce((a, b) => a + Number(b.amount || 0), 0).toFixed(2));
+        const salary = Number(s.monthlySalary || 0);
+        const due = Number(Math.max(0, salary - taken).toFixed(2));
+        const advance = Number(Math.max(0, taken - salary).toFixed(2));
+        return {
+          id: s.id,
+          name: s.name,
+          role: s.role || '',
+          monthlySalary: salary,
+          taken,
+          due,
+          advance,
+          payCount: pays.length
+        };
+      });
+      // ডিলিট হওয়া বা আলাদা স্টাফ পেমেন্ট যদি থাকে
+      const knownStaffIds = new Set((state.staff || []).map(s => s.id));
+      const orphanPays = periodStaffPays.filter(p => !knownStaffIds.has(p.staffId));
+      if (orphanPays.length > 0) {
+        const orphanTotal = Number(orphanPays.reduce((a, b) => a + Number(b.amount || 0), 0).toFixed(2));
+        staffBreakdown.push({
+          id: 'other',
+          name: 'অন্যান্য / প্রাক্তন স্টাফ',
+          role: '',
+          monthlySalary: 0,
+          taken: orphanTotal,
+          due: 0,
+          advance: 0,
+          payCount: orphanPays.length
+        });
+      }
+
+      return {
+        rows, gasProfit, oilProfit, stoveProfit, totalRev, totalCost, grossProfit,
+        generalExp, staffExp, expenseByCategory, staffBreakdown,
+        closingRows, shortageTotal: Number(shortageTotal.toFixed(2)), surplusTotal: Number(surplusTotal.toFixed(2)),
+        netCashDiff: Number((surplusTotal - shortageTotal).toFixed(2)),
+        topGasCustomers, topOilCustomers
+      };
+    }
+
+    function formatOilQtyText(c) {
+      const parts = [];
+      if (c.drums > 0) parts.push(`${fmtNum(c.drums)} ড্রাম`);
+      if (c.liters > 0) parts.push(`${fmtNum(c.liters)} লিটার`);
+      return parts.length > 0 ? parts.join(' + ') : '0';
+    }
+
+    function openMonthlyReportPdfModal(ym) {
+      const d = computePeriodPnL('monthly', ym);
+      const closedMonthData = state.closedMonths[ym] || null;
+      const bankInterest = closedMonthData ? Number(closedMonthData.bankInterest || 0) : 0;
+      const extraExpenses = closedMonthData && Array.isArray(closedMonthData.extraExpenses) ? closedMonthData.extraExpenses : [];
+      const extraExpTotal = extraExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
+      const totalExpenseSummary = Number((d.generalExp + d.staffExp + bankInterest + extraExpTotal).toFixed(2));
+      const netProfit = Number((d.grossProfit - totalExpenseSummary).toFixed(2));
+      const monthTitleBn = formatBengaliMonthName(ym);
+      const availableMonths = getAvailableMonths();
+
+      const totalStaffSalary = d.staffBreakdown.reduce((a, s) => a + s.monthlySalary, 0);
+      const totalStaffTaken = d.staffBreakdown.reduce((a, s) => a + s.taken, 0);
+      const totalStaffDue = d.staffBreakdown.reduce((a, s) => a + s.due, 0);
+      const totalStaffAdv = d.staffBreakdown.reduce((a, s) => a + s.advance, 0);
+
+      const rankBadges = [
+        { bg: 'bg-amber-400 text-amber-950', icon: '🥇 ১ম' },
+        { bg: 'bg-slate-300 text-slate-900', icon: '🥈 ২য়' },
+        { bg: 'bg-orange-300 text-orange-950', icon: '🥉 ৩য়' }
+      ];
+
+      openModal(`📄 মাসিক সার্বিক লাভ-ক্ষতি রিপোর্ট (${monthTitleBn})`, `
+        <div class="space-y-4">
+          <!-- Toolbar (No Print) -->
+          <div class="no-print flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-100 border border-slate-200">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs font-bold text-slate-700">মাস নির্বাচন:</label>
+              <select onchange="profitMonth=this.value; openMonthlyReportPdfModal(this.value)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-indigo-700">
+                ${availableMonths.map(m => `<option value="${m}" ${m===ym?'selected':''}>${formatBengaliMonthName(m)} (${m})${state.closedMonths[m] ? ' 🔒' : ''}</option>`).join('')}
+              </select>
+              <input type="month" value="${ym}" onchange="profitMonth=this.value; openMonthlyReportPdfModal(this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="printElementById('printable-monthly-report', 'মাসিক_লাভ_ক্ষতি_রিপোর্ট_${ym}', true)" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
+                <i data-lucide="download" class="w-4 h-4"></i> PDF ডাউনলোড
+              </button>
+              <button type="button" onclick="printElementById('printable-monthly-report', 'মাসিক_লাভ_ক্ষতি_রিপোর্ট_${ym}', false)" class="px-3.5 py-2 rounded-xl bg-[#1e2371] hover:bg-indigo-900 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
+                <i data-lucide="printer" class="w-4 h-4"></i> প্রিন্ট করুন
+              </button>
+            </div>
+          </div>
+
+          <!-- Printable Colorful Bengali Report -->
+          <div id="printable-monthly-report" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-5 text-slate-800">
+            <!-- Header Banner -->
+            <div class="print-avoid-break rounded-2xl bg-gradient-to-r from-[#1e2371] via-indigo-900 to-emerald-800 text-white p-5">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-bold">মাসিক সার্বিক লাভ-ক্ষতি ও হিসাব বিবরণী</div>
+                  <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">মামা ভাগ্নে এন্টারপ্রাইজ</h1>
+                  <p class="text-xs text-indigo-100 mt-0.5">তামাবিল রোড, জাফলং বাজার, গোয়াইনঘাট, সিলেট | প্রোঃ মোঃ সাহাজ উদ্দিন (01717-020017)</p>
+                </div>
+                <div class="text-left sm:text-right bg-white/10 backdrop-blur-xs rounded-xl px-4 py-2.5 border border-white/20">
+                  <div class="text-xs text-emerald-200 font-semibold">রিপোর্টের মাস</div>
+                  <div class="text-lg font-extrabold text-white">${monthTitleBn}</div>
+                  <div class="text-[11px] text-indigo-100 mt-0.5">
+                    ${closedMonthData ? `🔒 ক্লোজড (${closedMonthData.closedAt})` : `⏳ চলমান হিসাব`} | প্রিন্ট: ${sysTodayStr()}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 1: লাভ ও বিক্রয়ের সারসংক্ষেপ -->
+            <div class="print-avoid-break space-y-2.5">
+              <div class="flex items-center gap-2 border-b-2 border-emerald-500 pb-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                <h2 class="text-sm sm:text-base font-extrabold text-emerald-900">১. লাভ ও বিক্রয়ের সারসংক্ষেপ (${monthTitleBn})</h2>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <div class="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-200">
+                  <div class="text-[11px] font-bold text-emerald-700">গ্যাস থেকে লাভ</div>
+                  <div class="text-lg font-extrabold text-emerald-900 mt-1">${fmtTaka(d.gasProfit)}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-amber-50 border-2 border-amber-200">
+                  <div class="text-[11px] font-bold text-amber-800">তেল থেকে লাভ</div>
+                  <div class="text-lg font-extrabold text-amber-950 mt-1">${fmtTaka(d.oilProfit)}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-indigo-50 border-2 border-indigo-200">
+                  <div class="text-[11px] font-bold text-indigo-700">চুলা ও পার্টস লাভ</div>
+                  <div class="text-lg font-extrabold text-indigo-950 mt-1">${fmtTaka(d.stoveProfit)}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-teal-50 border-2 border-teal-300">
+                  <div class="text-[11px] font-bold text-teal-800">মোট গ্রস লাভ</div>
+                  <div class="text-lg font-extrabold text-teal-950 mt-1">${fmtTaka(d.grossProfit)}</div>
+                </div>
+                <div class="col-span-2 sm:col-span-1 p-3 rounded-xl bg-sky-50 border-2 border-sky-200">
+                  <div class="text-[11px] font-bold text-sky-800">মোট বিক্রি</div>
+                  <div class="text-lg font-extrabold text-sky-950 mt-1">${fmtTaka(d.totalRev)}</div>
+                  <div class="text-[10px] text-sky-700">ক্রয়মূল্য: ${fmtTaka(d.totalCost)}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: পণ্যভিত্তিক বিক্রয় ও সঠিক FIFO লাভ -->
+            <div class="space-y-2">
+              <div class="flex items-center gap-2 border-b-2 border-indigo-500 pb-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                <h2 class="text-sm sm:text-base font-extrabold text-indigo-900">২. পণ্যভিত্তিক বিক্রয় ও সঠিক FIFO লাভ</h2>
+              </div>
+              <div class="overflow-x-auto rounded-xl border border-indigo-200">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead class="bg-indigo-600 text-white">
+                    <tr>
+                      <th class="px-3 py-2">পণ্যের নাম</th>
+                      <th class="px-3 py-2 text-center">বিক্রিত পরিমাণ</th>
+                      <th class="px-3 py-2 text-right">মোট বিক্রয়</th>
+                      <th class="px-3 py-2 text-right">FIFO ক্রয়মূল্য</th>
+                      <th class="px-3 py-2 text-right">লাভ</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-indigo-100">
+                    ${d.rows.length === 0 ? `<tr><td colspan="5" class="text-center py-4 text-slate-400">এই মাসে কোনো বিক্রি রেকর্ড নেই</td></tr>` :
+                      d.rows.map((r, idx) => `
+                        <tr class="${idx % 2 === 1 ? 'bg-indigo-50/35' : 'bg-white'}">
+                          <td class="px-3 py-2 font-semibold text-slate-800">${esc(r.name)}</td>
+                          <td class="px-3 py-2 text-center font-bold">${fmtNum(r.qty)} ${esc(r.unit)}</td>
+                          <td class="px-3 py-2 text-right font-semibold">${fmtTaka(r.rev)}</td>
+                          <td class="px-3 py-2 text-right text-slate-600">${fmtTaka(r.cost)}</td>
+                          <td class="px-3 py-2 text-right font-extrabold text-emerald-700">${fmtTaka(r.rev - r.cost)}</td>
+                        </tr>
+                      `).join('')}
+                  </tbody>
+                  <tfoot class="bg-indigo-50 font-extrabold text-indigo-950 border-t-2 border-indigo-300">
+                    <tr>
+                      <td colspan="2" class="px-3 py-2 text-right">সর্বমোট:</td>
+                      <td class="px-3 py-2 text-right">${fmtTaka(d.totalRev)}</td>
+                      <td class="px-3 py-2 text-right">${fmtTaka(d.totalCost)}</td>
+                      <td class="px-3 py-2 text-right text-emerald-700">${fmtTaka(d.grossProfit)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <!-- Section 3: খরচের বিস্তারিত সামারি (খাতভিত্তিক + স্টাফ বেতন ও অগ্রিম) -->
+            <div class="space-y-3">
+              <div class="flex items-center gap-2 border-b-2 border-rose-500 pb-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                <h2 class="text-sm sm:text-base font-extrabold text-rose-900">৩. খরচের বিস্তারিত সামারি (খাতভিত্তিক ও স্টাফ বেতন)</h2>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- ৩.১ খাতভিত্তিক সাধারণ ও অন্যান্য খরচ -->
+                <div class="print-avoid-break rounded-xl border border-rose-200 overflow-hidden">
+                  <div class="px-3 py-2 bg-rose-600 text-white font-bold text-xs flex justify-between">
+                    <span>খাতভিত্তিক খরচের তালিকা</span>
+                    <span>মোট: ${fmtTaka(d.generalExp + bankInterest + extraExpTotal)}</span>
+                  </div>
+                  <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-rose-50 text-rose-900 border-b border-rose-200">
+                      <tr>
+                        <th class="px-3 py-1.5">খরচের খাত</th>
+                        <th class="px-3 py-1.5 text-center">বার</th>
+                        <th class="px-3 py-1.5 text-right">মোট টাকা</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-rose-100">
+                      ${d.expenseByCategory.length === 0 ? `<tr><td colspan="3" class="text-center py-3 text-slate-400">কোনো সাধারণ খরচ নেই</td></tr>` :
+                        d.expenseByCategory.map(ec => `
+                          <tr>
+                            <td class="px-3 py-1.5 font-semibold text-slate-800">${esc(ec.category)}</td>
+                            <td class="px-3 py-1.5 text-center text-slate-500">${toBnDigits(ec.count)}</td>
+                            <td class="px-3 py-1.5 text-right font-bold text-rose-700">${fmtTaka(ec.amount)}</td>
+                          </tr>
+                        `).join('')}
+                      ${bankInterest > 0 ? `
+                        <tr class="bg-amber-50/70">
+                          <td class="px-3 py-1.5 font-bold text-amber-900">ব্যাংক ইন্টারেস্ট (মাস ক্লোজিং)</td>
+                          <td class="px-3 py-1.5 text-center text-slate-500">১</td>
+                          <td class="px-3 py-1.5 text-right font-bold text-rose-700">${fmtTaka(bankInterest)}</td>
+                        </tr>
+                      ` : ''}
+                      ${extraExpenses.map(ex => `
+                        <tr class="bg-amber-50/70">
+                          <td class="px-3 py-1.5 font-semibold text-amber-900">অতিরিক্ত: ${esc(ex.title)}</td>
+                          <td class="px-3 py-1.5 text-center text-slate-500">১</td>
+                          <td class="px-3 py-1.5 text-right font-bold text-rose-700">${fmtTaka(ex.amount)}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                    <tfoot class="bg-rose-50 font-extrabold text-rose-900 border-t border-rose-300">
+                      <tr>
+                        <td colspan="2" class="px-3 py-1.5 text-right">সাধারণ + ক্লোজিং খরচ মোট:</td>
+                        <td class="px-3 py-1.5 text-right">${fmtTaka(d.generalExp + bankInterest + extraExpTotal)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <!-- ৩.২ স্টাফ বেতন, পাওনা ও অগ্রিম হিসাব -->
+                <div class="print-avoid-break rounded-xl border border-teal-200 overflow-hidden">
+                  <div class="px-3 py-2 bg-teal-700 text-white font-bold text-xs flex justify-between">
+                    <span>স্টাফ বেতন, পাওনা ও অগ্রিম হিসাব</span>
+                    <span>এই মাসে নিয়েছে: ${fmtTaka(d.staffExp)}</span>
+                  </div>
+                  <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-teal-50 text-teal-900 border-b border-teal-200">
+                      <tr>
+                        <th class="px-2.5 py-1.5">স্টাফ</th>
+                        <th class="px-2 py-1.5 text-right">বেতন</th>
+                        <th class="px-2 py-1.5 text-right">নিয়েছে</th>
+                        <th class="px-2 py-1.5 text-right">পাওনা</th>
+                        <th class="px-2 py-1.5 text-right">অগ্রিম</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-teal-100">
+                      ${d.staffBreakdown.length === 0 ? `<tr><td colspan="5" class="text-center py-3 text-slate-400">কোনো স্টাফ রেকর্ড নেই</td></tr>` :
+                        d.staffBreakdown.map(st => `
+                          <tr>
+                            <td class="px-2.5 py-1.5 font-semibold text-slate-800">${esc(st.name)}${st.role ? `<div class="text-[10px] text-slate-500">${esc(st.role)}</div>` : ''}</td>
+                            <td class="px-2 py-1.5 text-right text-slate-600">${fmtTaka(st.monthlySalary)}</td>
+                            <td class="px-2 py-1.5 text-right font-bold text-rose-700">${fmtTaka(st.taken)}</td>
+                            <td class="px-2 py-1.5 text-right font-bold text-emerald-700">${fmtTaka(st.due)}</td>
+                            <td class="px-2 py-1.5 text-right font-bold text-amber-700">${fmtTaka(st.advance)}</td>
+                          </tr>
+                        `).join('')}
+                    </tbody>
+                    <tfoot class="bg-teal-50 font-extrabold text-teal-950 border-t border-teal-300">
+                      <tr>
+                        <td class="px-2.5 py-1.5">মোট স্টাফ</td>
+                        <td class="px-2 py-1.5 text-right">${fmtTaka(totalStaffSalary)}</td>
+                        <td class="px-2 py-1.5 text-right text-rose-700">${fmtTaka(totalStaffTaken)}</td>
+                        <td class="px-2 py-1.5 text-right text-emerald-700">${fmtTaka(totalStaffDue)}</td>
+                        <td class="px-2 py-1.5 text-right text-amber-700">${fmtTaka(totalStaffAdv)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              <div class="print-avoid-break px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-300 flex flex-wrap justify-between items-center text-xs sm:text-sm font-extrabold text-rose-900">
+                <span>সর্বমোট খরচ সামারি (সাধারণ ${fmtTaka(d.generalExp)} + স্টাফ বেতন ${fmtTaka(d.staffExp)}${bankInterest > 0 ? ` + ব্যাংক ইন্টারেস্ট ${fmtTaka(bankInterest)}` : ''}${extraExpTotal > 0 ? ` + অতিরিক্ত ${fmtTaka(extraExpTotal)}` : ''}):</span>
+                <span class="text-base text-rose-700">${fmtTaka(totalExpenseSummary)}</span>
+              </div>
+            </div>
+
+            <!-- Section 4: সেরা কাস্টমার (গ্যাস ও তেল — সেরা ৩ জন করে) -->
+            <div class="print-avoid-break space-y-2.5">
+              <div class="flex items-center gap-2 border-b-2 border-amber-500 pb-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                <h2 class="text-sm sm:text-base font-extrabold text-amber-900">৪. মাসের সেরা কাস্টমার (সর্বোচ্চ ৩ জন করে)</h2>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- সেরা ৩ গ্যাস কাস্টমার -->
+                <div class="rounded-xl border-2 border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
+                  <div class="font-extrabold text-xs sm:text-sm text-emerald-900 flex items-center gap-1.5">🔥 গ্যাস সর্বোচ্চ ক্রয়কারী (সেরা ৩ জন)</div>
+                  ${d.topGasCustomers.length === 0 ? `<p class="text-xs text-slate-400 py-2 text-center">এই মাসে গ্যাস বিক্রির কোনো কাস্টমার নেই</p>` :
+                    d.topGasCustomers.map((c, idx) => `
+                      <div class="bg-white rounded-lg border border-emerald-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold shrink-0 ${rankBadges[idx].bg}">${rankBadges[idx].icon}</span>
+                          <div class="min-w-0">
+                            <div class="font-bold text-slate-900 truncate">${esc(c.name)}</div>
+                            <div class="text-[10px] text-slate-500">${esc(c.typeLabel)} | মোট বিল: ${fmtTaka(c.amount)}</div>
+                          </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="text-sm font-extrabold text-emerald-700">${fmtNum(c.qty)} টি</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                </div>
+
+                <!-- সেরা ৩ তেল কাস্টমার -->
+                <div class="rounded-xl border-2 border-amber-200 bg-amber-50/40 p-3 space-y-2">
+                  <div class="font-extrabold text-xs sm:text-sm text-amber-900 flex items-center gap-1.5">⛽ তেল সর্বোচ্চ ক্রয়কারী (সেরা ৩ জন)</div>
+                  ${d.topOilCustomers.length === 0 ? `<p class="text-xs text-slate-400 py-2 text-center">এই মাসে মেমোতে তেল বিক্রির কোনো কাস্টমার নেই</p>` :
+                    d.topOilCustomers.map((c, idx) => `
+                      <div class="bg-white rounded-lg border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold shrink-0 ${rankBadges[idx].bg}">${rankBadges[idx].icon}</span>
+                          <div class="min-w-0">
+                            <div class="font-bold text-slate-900 truncate">${esc(c.name)}</div>
+                            <div class="text-[10px] text-slate-500">${esc(c.typeLabel)} | মোট বিল: ${fmtTaka(c.amount)}</div>
+                          </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="text-sm font-extrabold text-amber-800">${formatOilQtyText(c)}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 5: মাসিক ক্যাশ কম-বেশি সারসংক্ষেপ -->
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-sky-500 pb-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                  <h2 class="text-sm sm:text-base font-extrabold text-sky-900">৫. মাসিক ক্যাশ কম-বেশি সারসংক্ষেপ (হিসাবের বাইরে)</h2>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                  <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">মোট বেশি: +${fmtTaka(d.surplusTotal)}</span>
+                  <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800">মোট কম: -${fmtTaka(d.shortageTotal)}</span>
+                  <span class="px-2.5 py-0.5 rounded ${d.netCashDiff >= 0 ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                    সার্বিক: ${d.netCashDiff >= 0 ? 'প্লাস (+' + fmtTaka(d.netCashDiff) + ')' : 'মাইনাস (-' + fmtTaka(Math.abs(d.netCashDiff)) + ')'}
+                  </span>
+                </div>
+              </div>
+              <div class="overflow-x-auto rounded-xl border border-sky-200">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead class="bg-sky-700 text-white">
+                    <tr>
+                      <th class="px-3 py-1.5">তারিখ</th>
+                      <th class="px-3 py-1.5 text-right">হিসাবের ক্যাশ</th>
+                      <th class="px-3 py-1.5 text-right">প্রাপ্ত (নগদ + বিকাশ)</th>
+                      <th class="px-3 py-1.5 text-right">কম / বেশি</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-sky-100">
+                    ${d.closingRows.length === 0 ? `<tr><td colspan="4" class="text-center py-4 text-slate-400">এই মাসে কোনো দৈনিক ক্যাশ ক্লোজিং নেই</td></tr>` :
+                      d.closingRows.map((r, idx) => `
+                        <tr class="${idx % 2 === 1 ? 'bg-sky-50/40' : 'bg-white'}">
+                          <td class="px-3 py-1.5 font-medium">${r.date}</td>
+                          <td class="px-3 py-1.5 text-right">${fmtTaka(r.expected)}</td>
+                          <td class="px-3 py-1.5 text-right font-bold">${fmtTaka(r.actual)}${r.actualBkash > 0 ? ` <span class="text-[10px] text-pink-600 font-normal">(বিকাশ ${fmtTaka(r.actualBkash)})</span>` : ''}</td>
+                          <td class="px-3 py-1.5 text-right font-bold ${r.diff<0?'text-rose-600':r.diff>0?'text-emerald-700':'text-blue-700'}">${r.diff<0?'কম '+fmtTaka(Math.abs(r.diff)):r.diff>0?'বেশি '+fmtTaka(r.diff):'সঠিক'}</td>
+                        </tr>
+                      `).join('')}
+                  </tbody>
+                  <tfoot class="bg-sky-50 font-extrabold text-sky-950 border-t border-sky-300">
+                    <tr>
+                      <td colspan="3" class="px-3 py-1.5 text-right">মাসিক সর্বমোট কম-বেশি নিট (${toBnDigits(d.closingRows.length)} দিন):</td>
+                      <td class="px-3 py-1.5 text-right ${d.netCashDiff >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${d.netCashDiff >= 0 ? '+' + fmtTaka(d.netCashDiff) : '-' + fmtTaka(Math.abs(d.netCashDiff))}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <!-- Section 6: সর্বমোট নিট লাভ (Net Profit) চূড়ান্ত হিসাব -->
+            <div class="print-avoid-break rounded-2xl bg-gradient-to-br ${netProfit >= 0 ? 'from-emerald-700 via-teal-700 to-emerald-800' : 'from-rose-700 via-rose-800 to-red-900'} text-white p-5">
+              <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="space-y-1 text-xs text-white/90">
+                  <div class="text-sm font-extrabold text-white mb-1.5">৬. সর্বমোট নিট লাভ (Net Profit) — চূড়ান্ত বিবরণ</div>
+                  <div>• গ্যাস লাভ (${fmtTaka(d.gasProfit)}) + তেল লাভ (${fmtTaka(d.oilProfit)}) + চুলা ও পার্টস (${fmtTaka(d.stoveProfit)}) = <b>গ্রস লাভ ${fmtTaka(d.grossProfit)}</b></div>
+                  <div>• বাদ: সাধারণ খরচ (${fmtTaka(d.generalExp)}) + স্টাফ বেতন (${fmtTaka(d.staffExp)})${bankInterest > 0 ? ` + ব্যাংক ইন্টারেস্ট (${fmtTaka(bankInterest)})` : ''}${extraExpTotal > 0 ? ` + অতিরিক্ত (${fmtTaka(extraExpTotal)})` : ''} = <b>মোট খরচ ${fmtTaka(totalExpenseSummary)}</b></div>
+                </div>
+                <div class="text-left sm:text-right bg-white/15 rounded-xl px-5 py-3 border border-white/25">
+                  <div class="text-xs text-white/85 font-semibold">${closedMonthData ? 'চূড়ান্ত ক্লোজড নিট লাভ' : 'সর্বমোট নিট লাভ'}</div>
+                  <div class="text-3xl font-extrabold tracking-tight mt-0.5">${fmtTaka(netProfit)}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Footer Signature -->
+            <div class="print-avoid-break pt-4 flex justify-between items-end text-xs text-[#1e2371] font-semibold">
+              <div class="text-[11px] text-slate-500">তৈরি করা হয়েছে: ${formatBengaliFullDate(sysTodayStr())}</div>
+              <div class="text-center">
+                <div class="w-40 border-t border-[#1e2371] pt-1">মালিকের স্বাক্ষর ও সীল</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `, 'max-w-4xl');
     }
 
     function renderProfitReport(container) {
@@ -4563,6 +5125,7 @@
       const closedMonthData = profitMode === 'monthly' ? state.closedMonths[profitMonth] : null;
       const lastDayStr = profitMode === 'monthly' ? getMonthLastDayStr(profitMonth) : '';
       const canCloseMonth = profitMode === 'monthly' && (state.workingDate >= lastDayStr || sysTodayStr() >= lastDayStr);
+      const availableMonths = getAvailableMonths();
 
       const bankInterest = closedMonthData ? Number(closedMonthData.bankInterest || 0) : 0;
       const extraExpTotal = closedMonthData ? (closedMonthData.extraExpenses || []).reduce((a, b) => a + Number(b.amount || 0), 0) : 0;
@@ -4579,10 +5142,24 @@
             ${profitMode === 'daily'
               ? `<input type="date" value="${profitDate}" onchange="profitDate=this.value; renderCurrentTab()" class="px-3 py-2 rounded-xl border text-sm font-bold" />`
               : `<input type="month" value="${profitMonth}" onchange="profitMonth=this.value; renderCurrentTab()" class="px-3 py-2 rounded-xl border text-sm font-bold" />
+                 <button onclick="openMonthlyReportPdfModal('${profitMonth}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+                   <i data-lucide="file-text" class="w-4 h-4"></i> মাসিক রিপোর্ট PDF / প্রিন্ট
+                 </button>
                  ${!closedMonthData ? `<button onclick="openCloseMonthModal('${profitMonth}')" ${!canCloseMonth ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${canCloseMonth ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}" title="${!canCloseMonth ? `${lastDayStr} তারিখের আগে ক্লোজ করা যাবে না` : ''}">🔒 মাসের হিসাব ক্লোজ করুন</button>` : ''}`
             }
           </div>
         </div>
+
+        ${profitMode === 'monthly' && availableMonths.length > 1 ? `
+          <div class="mb-4 flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-500 mr-1">আগের মাসসমূহ:</span>
+            ${availableMonths.map(ym => `
+              <button onclick="profitMonth='${ym}'; renderCurrentTab()" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${profitMonth === ym ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">
+                ${formatBengaliMonthName(ym)}${state.closedMonths[ym] ? ' 🔒' : ''}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
 
         ${profitMode === 'daily' ? `
           <div class="mb-5 px-4 py-3 rounded-2xl border text-sm font-bold flex items-center justify-between ${isDailyClosed ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}">
@@ -4626,7 +5203,12 @@
           <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
             <h3 class="font-bold text-base text-slate-800 border-b pb-2">খরচের সামারি (${periodKey})</h3>
             <div class="flex justify-between text-sm"><span>সাধারণ দৈনিক খরচ:</span><b class="text-rose-600">${fmtTaka(d.generalExp)}</b></div>
-            <div class="flex justify-between text-sm"><span>স্টাফ বেতন খরচ:</span><b class="text-rose-600">${fmtTaka(d.staffExp)}</b></div>
+            ${d.expenseByCategory.length > 0 ? `
+              <div class="pl-3 space-y-1 border-l-2 border-rose-100">
+                ${d.expenseByCategory.map(ec => `<div class="flex justify-between text-xs text-slate-600"><span>• ${esc(ec.category)} (${toBnDigits(ec.count)} বার)</span><b class="text-rose-600">${fmtTaka(ec.amount)}</b></div>`).join('')}
+              </div>
+            ` : ''}
+            <div class="flex justify-between text-sm pt-1"><span>স্টাফ বেতন খরচ:</span><b class="text-rose-600">${fmtTaka(d.staffExp)}</b></div>
             ${closedMonthData ? `
               <div class="flex justify-between text-sm"><span>ব্যাংক ইন্টারেস্ট বাবদ খরচ:</span><b class="text-rose-600">${fmtTaka(bankInterest)}</b></div>
               ${(closedMonthData.extraExpenses || []).map(ex => `<div class="flex justify-between text-xs text-slate-600 pl-3"><span>• অতিরিক্ত: ${esc(ex.title)}</span><b class="text-rose-600">${fmtTaka(ex.amount)}</b></div>`).join('')}
@@ -4647,6 +5229,49 @@
         </div>
 
         ${profitMode === 'monthly' ? `
+          <!-- সেরা কাস্টমার (গ্যাস ও তেল — সেরা ৩ জন করে) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-xs">
+              <h3 class="font-bold text-sm sm:text-base text-emerald-900 mb-3">🔥 গ্যাস সর্বোচ্চ ক্রয়কারী (সেরা ৩ জন)</h3>
+              <div class="space-y-2">
+                ${d.topGasCustomers.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">এই মাসে কোনো গ্যাস বিক্রি নেই</p>` :
+                  d.topGasCustomers.map((c, idx) => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100 text-xs">
+                      <div>
+                        <span class="font-extrabold text-emerald-800 mr-1.5">${toBnDigits(idx + 1)}.</span>
+                        <b class="text-slate-900">${esc(c.name)}</b>
+                        <span class="ml-1 text-[10px] text-slate-500">(${esc(c.typeLabel)})</span>
+                      </div>
+                      <div class="text-right">
+                        <div class="font-extrabold text-emerald-700">${fmtNum(c.qty)} টি</div>
+                        <div class="text-[10px] text-slate-500">${fmtTaka(c.amount)}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs">
+              <h3 class="font-bold text-sm sm:text-base text-amber-900 mb-3">⛽ তেল সর্বোচ্চ ক্রয়কারী (সেরা ৩ জন)</h3>
+              <div class="space-y-2">
+                ${d.topOilCustomers.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">এই মাসে মেমোতে কোনো তেল বিক্রি নেই</p>` :
+                  d.topOilCustomers.map((c, idx) => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 border border-amber-100 text-xs">
+                      <div>
+                        <span class="font-extrabold text-amber-800 mr-1.5">${toBnDigits(idx + 1)}.</span>
+                        <b class="text-slate-900">${esc(c.name)}</b>
+                        <span class="ml-1 text-[10px] text-slate-500">(${esc(c.typeLabel)})</span>
+                      </div>
+                      <div class="text-right">
+                        <div class="font-extrabold text-amber-800">${formatOilQtyText(c)}</div>
+                        <div class="text-[10px] text-slate-500">${fmtTaka(c.amount)}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+              </div>
+            </div>
+          </div>
+
           <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
             <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3 bg-slate-50">
               <div>
@@ -4665,7 +5290,7 @@
               <thead class="bg-slate-50 border-b text-slate-600"><tr><th class="px-4 py-2.5">তারিখ</th><th class="px-4 py-2.5 text-right">হিসাবের ক্যাশ</th><th class="px-4 py-2.5 text-right">প্রাপ্ত ক্যাশ</th><th class="px-4 py-2.5 text-right">কম / বেশি</th></tr></thead>
               <tbody class="divide-y">
                 ${d.closingRows.length === 0 ? `<tr><td colspan="4" class="text-center py-6 text-slate-400">এই মাসে কোনো দৈনিক ক্যাশ ক্লোজিং নেই</td></tr>` :
-                  d.closingRows.map(r => `<tr><td class="px-4 py-2.5 font-medium">${r.date}</td><td class="px-4 py-2.5 text-right">${fmtTaka(r.expected)}</td><td class="px-4 py-2.5 text-right font-bold">${fmtTaka(r.actual)}</td><td class="px-4 py-2.5 text-right font-bold ${r.diff<0?'text-rose-600':r.diff>0?'text-emerald-600':'text-blue-600'}">${r.diff<0?'কম '+fmtTaka(Math.abs(r.diff)):r.diff>0?'বেশি '+fmtTaka(r.diff):'সঠিক'}</td></tr>`).join('')}
+                  d.closingRows.map(r => `<tr><td class="px-4 py-2.5 font-medium">${r.date}</td><td class="px-4 py-2.5 text-right">${fmtTaka(r.expected)}</td><td class="px-4 py-2.5 text-right font-bold">${fmtTaka(r.actual)}${r.actualBkash > 0 ? ` <span class="text-[10px] text-pink-600 font-normal">(বিকাশ ${fmtTaka(r.actualBkash)})</span>` : ''}</td><td class="px-4 py-2.5 text-right font-bold ${r.diff<0?'text-rose-600':r.diff>0?'text-emerald-600':'text-blue-600'}">${r.diff<0?'কম '+fmtTaka(Math.abs(r.diff)):r.diff>0?'বেশি '+fmtTaka(r.diff):'সঠিক'}</td></tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -4856,7 +5481,7 @@
     }
 
     /*************************************************************************
-     15. ব্যাকআপ, রিস্টোর, ডেমো ডাটা ও রিসেট
+15. ব্যাকআপ, রিস্টোর, ডেমো ডাটা ও রিসেট
      *************************************************************************/
     function exportBackup() {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -5058,7 +5683,6 @@
         const nowMod = Number(core.lastModified || Date.now());
         const batch = writeBatch(db);
 
-        // 1. যেসব মাসের ডাটা বদলেছে শুধু সেই মাসভিত্তিক ডকুমেন্টগুলো আপডেট করা
         const updatedHashes = { ...lastPushedMonthJson };
         const currentKeySet = new Set(monthKeys);
 
@@ -5075,7 +5699,6 @@
           }
         });
 
-        // 2. রিসেট বা ডিলিটের কারণে খালি হয়ে যাওয়া পুরোনো মাস ডকুমেন্ট মুছে ফেলা
         knownCloudMonths.forEach((oldYm) => {
           if (!currentKeySet.has(oldYm)) {
             batch.delete(doc(monthsColRef, oldYm));
@@ -5083,7 +5706,6 @@
           }
         });
 
-        // 3. মূল ডকুমেন্ট (core: স্টক, কাস্টমার, কোম্পানি, স্টাফ, monthKeys) সেভ করা
         const corePayload = {
           ...sanitizeObj(core),
           schemaVersion: 2,
@@ -5127,7 +5749,6 @@
       }
 
       try {
-        // 1. ক্লাউডে ডাটা যাচাই (মাসভিত্তিক v2 অথবা পুরোনো সিঙ্গেল-ডক হলে অটো মাইগ্রেশন)
         const snap = await getDoc(shopDocRef);
         const localHasData = hasRealData(state);
         const localTime = Number(state.lastModified || 0);
@@ -5145,7 +5766,6 @@
               await pushStateNow(state, true);
             }
           } else {
-            // পুরোনো সিঙ্গেল-ডক ফরম্যাট -> নিরাপদে লোড করে মাসভিত্তিক ফরম্যাটে আপগ্রেড
             const remoteHasData = hasRealData(remoteCore);
             if (remoteHasData && (!localHasData || remoteTime > localTime)) {
               applyRemoteState(remoteCore, true);
@@ -5158,7 +5778,6 @@
           await pushStateNow(state, true);
         }
 
-        // 2. রিয়েল-টাইম লিসেনার চালু (অন্য ডিভাইস থেকে আপডেট হলে মাসভিত্তিক ডাটা নিয়ে সিঙ্ক হবে)
         unsubscribeSnapshot = onSnapshot(
           shopDocRef,
           async (docSnap) => {
@@ -5199,7 +5818,6 @@
       }
     }
 
-    // অনলাইন ফিরে এলে অটোমেটিক সিঙ্ক
     window.addEventListener("online", () => {
       if (hasPendingPush) pushStateNow(state, false);
       initCloudSync(false);
@@ -5210,10 +5828,9 @@
 
     window.fbCloud = { pushState, initCloudSync };
 
-    // পেজ লোড হলেই সিঙ্ক শুরু
     initCloudSync(false);
   </script>
-  
+
   <!-- PWA Service Worker & Install Button -->
   <script>
     if ('serviceWorker' in navigator) {
@@ -5229,7 +5846,7 @@
       const pill = document.getElementById('cloud-sync-pill');
       if (pill && !document.getElementById('pwa-install-btn')) {
         const btn = document.createElement('button');
-        btn.id = 'pwa-install-btn'; 
+        btn.id = 'pwa-install-btn';
         btn.className = 'w-full px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition';
         btn.innerHTML = '📲 অ্যাপ হিসেবে ইনস্টল করুন';
         btn.onclick = async () => {
@@ -5243,6 +5860,6 @@
       }
     });
   </script>
-  
+
 </body>
 </html>
