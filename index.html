@@ -293,7 +293,7 @@
       { id: 'p16', name: 'চুলার পার্টস',                pnlCat: 'stove', type: 'std', isOil: false, isAvgCost: false, unit: 'টি', stock: 0, buyPrice: 150,  sellPrice: 250, batches: [] }
     ];
 
-    const GENERAL_EXPENSE_CATS = ['গাড়ি/অটো ভাড়া','বাসার বাজার','Less','মরিয়ম+পানির বিল', 'চা/নাস্তা', 'দান', 'পানি/বিদ্যুৎ বিল', 'পরিবহন/লেবার', 'অন্যান্য খরচ'];
+    const GENERAL_EXPENSE_CATS = ['বাসার বাজার','গাড়ি/অটো ভাড়া','Less','মরিয়ম+পানির বিল', 'চা/নাস্তা', 'দান', 'পানি/বিদ্যুৎ বিল', 'পরিবহন/লেবার', 'অন্যান্য খরচ'];
 
     const NAV_ITEMS = [
       { id: 'dashboard', label: 'ড্যাশবোর্ড',          icon: 'layout-dashboard' },
@@ -2317,11 +2317,16 @@
               <p class="text-xs text-slate-500 mb-2">${esc(c.phone || 'ফোন নেই')} | ${esc(c.address || 'ঠিকানা নেই')}</p>
               ${c.specialNote ? `<div class="mb-3 px-2.5 py-1.5 rounded-lg bg-yellow-50 border border-yellow-200 text-xs text-yellow-900">📌 ${esc(c.specialNote)}</div>` : '<div class="mb-3"></div>'}
             </div>
-            <div class="grid grid-cols-4 gap-1.5 pt-3 border-t border-slate-100">
-              <button onclick="openWholesalePayModal('${c.id}')" class="py-2 px-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">বাকি আদায়</button>
-              <button onclick="openWholesaleLedgerModal('${c.id}')" class="py-2 px-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">হিস্ট্রি</button>
-              <button onclick="openCustomerNoteModal('wholesale','${c.id}')" class="py-2 px-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold">নোট</button>
-              <button onclick="openEditWholesaleModal('${c.id}')" class="py-2 px-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">এডিট</button>
+            <div class="pt-3 border-t border-slate-100 space-y-1.5">
+              <div class="grid grid-cols-4 gap-1.5">
+                <button onclick="openWholesalePayModal('${c.id}')" class="py-2 px-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">বাকি আদায়</button>
+                <button onclick="openWholesaleLedgerModal('${c.id}')" class="py-2 px-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">হিস্ট্রি</button>
+                <button onclick="openCustomerNoteModal('wholesale','${c.id}')" class="py-2 px-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold">নোট</button>
+                <button onclick="openEditWholesaleModal('${c.id}')" class="py-2 px-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">এডিট</button>
+              </div>
+              <button onclick="openWholesaleStatementPrintModal('${c.id}', 30)" class="w-full py-1.5 px-2 rounded-xl bg-[#1e2371]/10 hover:bg-[#1e2371]/20 text-[#1e2371] text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+                🖨️ শেষ ৩০ লেনদেন স্টেটমেন্ট (PDF / প্রিন্ট)
+              </button>
             </div>
           </div>
         `;
@@ -2524,9 +2529,14 @@
         ${c.specialNote ? `<div class="mb-3 p-2.5 rounded-xl bg-yellow-50 border border-yellow-200 text-xs text-yellow-900">📌 <b>বিশেষ নোট:</b> ${esc(c.specialNote)}</div>` : ''}
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <p class="text-[11px] text-indigo-600 font-semibold">💡 বিক্রয়ের সারিতে ক্লিক করলে মেমো দেখাবে। লেনদেন সঠিক ক্রমানুসারে সাজানো আছে।</p>
-          <button type="button" onclick="ledgerOrderAsc=!ledgerOrderAsc; openWholesaleLedgerModal('${cid}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">
-            ক্রম: ${ledgerOrderAsc ? 'পুরোনো → নতুন' : 'নতুন → পুরোনো'}
-          </button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="openWholesaleStatementPrintModal('${cid}', 30)" class="px-3 py-1 rounded-lg bg-[#1e2371] hover:bg-indigo-900 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
+              🖨️ শেষ ৩০ লেনদেন PDF/প্রিন্ট
+            </button>
+            <button type="button" onclick="ledgerOrderAsc=!ledgerOrderAsc; openWholesaleLedgerModal('${cid}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">
+              ক্রম: ${ledgerOrderAsc ? 'পুরোনো → নতুন' : 'নতুন → পুরোনো'}
+            </button>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-xs text-left border">
@@ -2585,6 +2595,264 @@
           </table>
         </div>
       `, 'max-w-4xl');
+    }
+
+    function buildWholesaleChronologicalLedger(cid) {
+      const c = state.wholesaleCustomers.find(x => x.id === cid);
+      if (!c) return null;
+      const rows = [];
+      const totalSales = state.sales.length;
+      state.sales.forEach((s, idx) => {
+        if (s.customerType === 'wholesale' && s.customerId === cid) {
+          rows.push({
+            kind: 'sale',
+            date: s.date,
+            seqTime: Number(s.createdAt) || (totalSales - idx),
+            saleId: s.id,
+            payId: null,
+            invoiceNo: s.invoiceNo || '',
+            items: Array.isArray(s.items) ? s.items : [],
+            remarks: (s.remarks || '').trim(),
+            note: '',
+            bill: Number(s.todayTotal || 0),
+            paid: Number(s.paid || 0)
+          });
+        }
+      });
+      const totalPays = state.wholesalePayments.length;
+      state.wholesalePayments.forEach((p, idx) => {
+        if (p.customerId === cid) {
+          rows.push({
+            kind: 'payment',
+            date: p.date,
+            seqTime: Number(p.createdAt) || (totalPays - idx + 0.5),
+            saleId: null,
+            payId: p.id,
+            invoiceNo: '',
+            items: [],
+            remarks: '',
+            note: (p.note || 'সাবেক জমা').trim(),
+            bill: 0,
+            paid: Number(p.amount || 0)
+          });
+        }
+      });
+
+      rows.sort((a, b) => a.date.localeCompare(b.date) || a.seqTime - b.seqTime);
+      let runningBal = Number(c.openingDue) || 0;
+      const sequenced = rows.map((r, i) => {
+        const prevBalance = runningBal;
+        runningBal = Number((runningBal + r.bill - r.paid).toFixed(2));
+        return { ...r, serial: i + 1, prevBalance, balance: runningBal };
+      });
+      return { customer: c, sequenced, totalCount: sequenced.length };
+    }
+
+    function openWholesaleStatementPrintModal(cid, limit = 30, ascOrder = true) {
+      const data = buildWholesaleChronologicalLedger(cid);
+      if (!data) return;
+      const { customer: c, sequenced, totalCount } = data;
+      const effectiveLimit = Number(limit) > 0 ? Number(limit) : 0;
+      const shownRows = effectiveLimit > 0 ? sequenced.slice(-effectiveLimit) : sequenced;
+      const isTruncated = effectiveLimit > 0 && totalCount > effectiveLimit;
+      const carryForward = shownRows.length > 0 ? shownRows[0].prevBalance : (Number(c.openingDue) || 0);
+      const periodBill = Number(shownRows.reduce((a, r) => a + r.bill, 0).toFixed(2));
+      const periodPaid = Number(shownRows.reduce((a, r) => a + r.paid, 0).toFixed(2));
+      const currentDue = getWholesaleDue(c.id);
+      const displayRows = ascOrder ? shownRows : [...shownRows].reverse();
+
+      const rangeBadge = effectiveLimit > 0
+        ? (totalCount > effectiveLimit
+            ? `সর্বশেষ ${toBnDigits(shownRows.length)}টি লেনদেন (মোট ${toBnDigits(totalCount)}টির মধ্যে)`
+            : `সর্বশেষ ${toBnDigits(shownRows.length)}টি লেনদেন`)
+        : `সকল লেনদেন (মোট ${toBnDigits(totalCount)}টি)`;
+
+      const safeFileName = `পাইকারি_স্টেটমেন্ট_${(c.name || 'কাস্টমার').replace(/[\s/\\:*?"<>|]+/g, '_')}_${effectiveLimit > 0 ? 'শেষ_' + effectiveLimit : 'সব'}_${state.workingDate}`;
+
+      const carryRowHtml = (carryForward !== 0 || !isTruncated) ? `
+        <tr class="bg-amber-50/90 font-semibold">
+          <td class="border border-[#1e2371]/30 px-2 py-1.5 text-center text-amber-800">—</td>
+          <td class="border border-[#1e2371]/30 px-2 py-1.5 text-amber-900 whitespace-nowrap">${isTruncated ? 'পূর্বের জের' : 'প্রারম্ভিক'}</td>
+          <td class="border border-[#1e2371]/30 px-2 py-1.5 text-amber-900">
+            ${isTruncated ? 'এই বিবরণীর আগের লেনদেনসমূহ থেকে আগত সাবেক জের' : 'প্রারম্ভিক সাবেক বাকি (হিসাব শুরু)'}
+          </td>
+          <td class="border border-[#1e2371]/30 px-2 py-1.5 text-right text-slate-400">—</td>
+          <td class="border border-[#1e2371]/30 px-2 py-1.5 text-right text-slate-400">—</td>
+          <td class="border border-[#1e2371]/30 px-2 py-1.5 text-right font-extrabold ${carryForward > 0 ? 'text-rose-700' : 'text-emerald-700'} whitespace-nowrap">${fmtTaka(carryForward)}</td>
+        </tr>
+      ` : '';
+
+      const renderTxnRow = (r) => {
+        if (r.kind === 'sale') {
+          const itemsTable = r.items.length > 0 ? `
+            <div class="space-y-0.5">
+              ${r.items.map((item, idx) => `
+                <div class="flex items-baseline justify-between gap-2 text-[11px] leading-snug ${idx > 0 ? 'border-t border-slate-200/80 pt-0.5' : ''}">
+                  <span class="font-semibold text-slate-800">${esc(item.name)}</span>
+                  <span class="text-slate-600 whitespace-nowrap shrink-0">
+                    <b class="text-slate-800">${fmtNum(item.qty)} ${esc(item.unit || '')}</b> × ${fmtTaka(item.price)} = <b class="text-[#1e2371]">${fmtTaka(item.total)}</b>
+                  </span>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<span class="text-slate-400">আইটেম তথ্য নেই</span>';
+
+          const remarkHtml = r.remarks
+            ? `<div class="mt-1 px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10px] text-indigo-800 font-semibold">📝 মন্তব্য: ${esc(r.remarks)}</div>`
+            : '';
+
+          return `
+            <tr class="bg-white hover:bg-slate-50/70">
+              <td class="border border-[#1e2371]/30 px-1.5 py-2 text-center font-bold text-slate-600 align-top">${toBnDigits(r.serial)}</td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 align-top whitespace-nowrap">
+                <div class="font-bold text-slate-800">${r.date}</div>
+                <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-100 text-[#1e2371] text-[10px] font-bold">মেমো ${esc(r.invoiceNo)}</span>
+              </td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 align-top">
+                ${itemsTable}
+                ${remarkHtml}
+              </td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 text-right font-bold text-slate-800 align-top whitespace-nowrap">${fmtTaka(r.bill)}</td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 text-right font-bold ${r.paid > 0 ? 'text-emerald-700' : 'text-slate-400'} align-top whitespace-nowrap">${r.paid > 0 ? fmtTaka(r.paid) : '৳ ০'}</td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 text-right font-extrabold ${r.balance > 0 ? 'text-rose-700' : 'text-emerald-700'} align-top whitespace-nowrap">${fmtTaka(r.balance)}</td>
+            </tr>
+          `;
+        } else {
+          return `
+            <tr class="bg-emerald-50/80">
+              <td class="border border-[#1e2371]/30 px-1.5 py-2 text-center font-bold text-emerald-800 align-top">${toBnDigits(r.serial)}</td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 align-top whitespace-nowrap">
+                <div class="font-bold text-emerald-900">${r.date}</div>
+                <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">সাবেক জমা</span>
+              </td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 align-top">
+                <div class="font-bold text-emerald-800 text-[11px]">✅ পূর্বের সাবেক টাকা জমা (বকেয়া আদায়)</div>
+                ${r.note ? `<div class="mt-0.5 px-2 py-0.5 rounded bg-white/80 border border-emerald-200 text-[10px] text-emerald-900 font-semibold">📝 নোট / মন্তব্য: ${esc(r.note)}</div>` : ''}
+              </td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 text-right text-slate-400 align-top whitespace-nowrap">—</td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 text-right font-extrabold text-emerald-700 align-top whitespace-nowrap">+ ${fmtTaka(r.paid)}</td>
+              <td class="border border-[#1e2371]/30 px-2 py-2 text-right font-extrabold ${r.balance > 0 ? 'text-rose-700' : 'text-emerald-700'} align-top whitespace-nowrap">${fmtTaka(r.balance)}</td>
+            </tr>
+          `;
+        }
+      };
+
+      const limitBtnCls = (val) => (effectiveLimit === val
+        ? 'bg-[#1e2371] text-white'
+        : 'bg-slate-100 hover:bg-slate-200 text-slate-700');
+
+      openModal(`পাইকারি স্টেটমেন্ট (PDF / প্রিন্ট): ${esc(c.name)}`, `
+        <div class="no-print mb-3 p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-600 mr-1">লেনদেন সংখ্যা:</span>
+            <button type="button" onclick="openWholesaleStatementPrintModal('${cid}', 10, ${ascOrder})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${limitBtnCls(10)}">শেষ ১০টি</button>
+            <button type="button" onclick="openWholesaleStatementPrintModal('${cid}', 20, ${ascOrder})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${limitBtnCls(20)}">শেষ ২০টি</button>
+            <button type="button" onclick="openWholesaleStatementPrintModal('${cid}', 30, ${ascOrder})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${limitBtnCls(30)}">শেষ ৩০টি</button>
+            <button type="button" onclick="openWholesaleStatementPrintModal('${cid}', 0, ${ascOrder})" class="px-2.5 py-1 rounded-lg text-xs font-bold ${limitBtnCls(0)}">সব (${toBnDigits(totalCount)}টি)</button>
+            <button type="button" onclick="openWholesaleStatementPrintModal('${cid}', ${effectiveLimit}, ${!ascOrder})" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold ml-1">
+              ক্রম: ${ascOrder ? 'পুরোনো → নতুন' : 'নতুন → পুরোনো'}
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="openWholesaleLedgerModal('${cid}')" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">← হিস্ট্রি</button>
+            <button type="button" onclick="printElementById('printable-wholesale-statement', '${esc(safeFileName)}', true)" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
+              📥 PDF ডাউনলোড
+            </button>
+            <button type="button" onclick="printElementById('printable-wholesale-statement', '${esc(safeFileName)}', false)" class="px-3.5 py-1.5 rounded-xl bg-[#1e2371] hover:bg-indigo-900 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
+              🖨️ প্রিন্ট করুন
+            </button>
+          </div>
+        </div>
+
+        <div id="printable-wholesale-statement" class="p-4 sm:p-5 border border-slate-200 rounded-xl bg-white text-slate-900">
+          <!-- Official Shop Header -->
+          <div class="text-center pb-3 mb-3 border-b-2 border-[#1e2371]">
+            <div class="flex items-center justify-center gap-2 sm:gap-3 mb-1">
+              ${getFlameLogoSVG()}
+              <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e2371] tracking-tight leading-none">মামা ভাগ্নে এন্টারপ্রাইজ</h1>
+              ${getFlameLogoSVG()}
+            </div>
+            <p class="text-[11px] font-semibold text-[#1e2371] leading-snug">এখানে জে.এম আই গ্যাস, ফ্রেশ গ্যাস, টোটাল গ্যাস, অটো চুলা, রেগুলেটর পাইপ, চুলার যাবতীয় পার্টস ও ডিজেল, পেট্রোল, অকটেন পাইকারী ও খুচরা মূল্যে বিক্রয় করা হয়।</p>
+            <p class="text-xs font-bold text-[#1e2371] mt-0.5">তামাবিল রোড, জাফলং বাজার, গোয়াইনঘাট, সিলেট। | প্রোঃ মোঃ সাহাজ উদ্দিন (01717-020017) | সেলসম্যানঃ 01872-220116</p>
+            <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <span class="inline-block bg-[#1e2371] text-white font-bold text-xs px-4 py-1 rounded-full">পাইকারি কাস্টমার লেনদেন বিবরণী (স্টেটমেন্ট)</span>
+              <span class="inline-block bg-indigo-100 text-[#1e2371] border border-indigo-200 font-bold text-[11px] px-3 py-1 rounded-full">${rangeBadge}</span>
+            </div>
+          </div>
+
+          <!-- Customer Info + Summary Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-3 print-avoid-break">
+            <div class="sm:col-span-6 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-0.5">
+              <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">কাস্টমারের তথ্য</div>
+              <div class="text-sm font-extrabold text-[#1e2371]">${esc(c.name)} <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-[#1e2371] text-[10px] font-bold">পাইকারি</span></div>
+              <p class="text-slate-700"><b>মোবাইল:</b> ${esc(c.phone || 'নেই')} &nbsp;|&nbsp; <b>ঠিকানা:</b> ${esc(c.address || 'নেই')}</p>
+              <p class="text-slate-500 text-[11px]"><b>রিপোর্ট তারিখ:</b> ${state.workingDate}</p>
+              ${c.specialNote ? `<div class="mt-1.5 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold">📌 বিশেষ নোট: ${esc(c.specialNote)}</div>` : ''}
+            </div>
+            <div class="sm:col-span-6 grid grid-cols-2 gap-2">
+              <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                <div class="text-[10px] font-bold text-amber-800">${isTruncated ? 'পূর্বের জের' : 'প্রারম্ভিক সাবেক'}</div>
+                <div class="text-sm font-extrabold text-amber-900 mt-0.5">${fmtTaka(carryForward)}</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
+                <div class="text-[10px] font-bold text-indigo-800">বিবরণীর মোট বিল</div>
+                <div class="text-sm font-extrabold text-[#1e2371] mt-0.5">${fmtTaka(periodBill)}</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div class="text-[10px] font-bold text-emerald-800">বিবরণীর মোট জমা</div>
+                <div class="text-sm font-extrabold text-emerald-700 mt-0.5">${fmtTaka(periodPaid)}</div>
+              </div>
+              <div class="p-2.5 rounded-xl ${currentDue > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'} border">
+                <div class="text-[10px] font-bold ${currentDue > 0 ? 'text-rose-800' : 'text-emerald-800'}">বর্তমান মোট বাকি</div>
+                <div class="text-sm font-extrabold ${currentDue > 0 ? 'text-rose-700' : 'text-emerald-700'} mt-0.5">${fmtTaka(currentDue)}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detailed Transactions Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-[11px] border-collapse border border-[#1e2371]/40">
+              <thead class="bg-[#1e2371] text-white">
+                <tr>
+                  <th class="border border-[#1e2371]/40 px-1.5 py-2 text-center w-9">ক্রম</th>
+                  <th class="border border-[#1e2371]/40 px-2 py-2 text-left w-28">তারিখ ও ধরন</th>
+                  <th class="border border-[#1e2371]/40 px-2 py-2 text-left">পণ্যের বিবরণ (পরিমাণ × দর = মোট) ও মন্তব্য/নোট</th>
+                  <th class="border border-[#1e2371]/40 px-2 py-2 text-right w-20">বিল (৳)</th>
+                  <th class="border border-[#1e2371]/40 px-2 py-2 text-right w-20">জমা (৳)</th>
+                  <th class="border border-[#1e2371]/40 px-2 py-2 text-right w-24">জের / বাকি (৳)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ascOrder ? carryRowHtml : ''}
+                ${displayRows.length === 0
+                  ? `<tr><td colspan="6" class="border border-[#1e2371]/30 py-8 text-center text-slate-400">এই কাস্টমারের কোনো লেনদেন পাওয়া যায়নি।</td></tr>`
+                  : displayRows.map(renderTxnRow).join('')}
+                ${!ascOrder ? carryRowHtml : ''}
+              </tbody>
+              <tfoot>
+                <tr class="bg-[#1e2371]/10 font-extrabold text-[#1e2371]">
+                  <td colspan="3" class="border border-[#1e2371]/40 px-2 py-2 text-right">এই বিবরণীর সর্বমোট হিসাব (${toBnDigits(shownRows.length)}টি লেনদেন):</td>
+                  <td class="border border-[#1e2371]/40 px-2 py-2 text-right whitespace-nowrap">${fmtTaka(periodBill)}</td>
+                  <td class="border border-[#1e2371]/40 px-2 py-2 text-right text-emerald-700 whitespace-nowrap">${fmtTaka(periodPaid)}</td>
+                  <td class="border border-[#1e2371]/40 px-2 py-2 text-right ${currentDue > 0 ? 'text-rose-700' : 'text-emerald-700'} whitespace-nowrap">${fmtTaka(currentDue)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Signatures -->
+          <div class="mt-8 flex justify-between items-end text-xs text-[#1e2371] font-semibold print-avoid-break">
+            <div class="text-center">
+              <div class="w-36 border-t border-[#1e2371] pt-1">ক্রেতার স্বাক্ষর</div>
+            </div>
+            <div class="text-center text-[10px] text-slate-400">মামা ভাগ্নে এন্টারপ্রাইজ — কম্পিউটার জেনারেটেড স্টেটমেন্ট</div>
+            <div class="text-center">
+              ${getShopSealSVG()}
+              <div class="w-40 border-t border-[#1e2371] pt-1">বিক্রেতার স্বাক্ষর ও সীল</div>
+            </div>
+          </div>
+        </div>
+      `, 'max-w-5xl');
     }
 
     /*************************************************************************
